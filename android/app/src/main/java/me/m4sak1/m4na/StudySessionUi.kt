@@ -1,14 +1,14 @@
 package me.m4sak1.m4na
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,10 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -55,7 +56,7 @@ fun StudyModeSelectorOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.28f))
+                .background(Color.Black.copy(alpha = 0.22f))
         )
 
         Column(
@@ -63,7 +64,7 @@ fun StudyModeSelectorOverlay(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 22.dp, vertical = 18.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
@@ -73,11 +74,7 @@ fun StudyModeSelectorOverlay(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -87,88 +84,79 @@ fun StudyModeSelectorOverlay(
                     )
                     Text(
                         text = subject.name,
-                        fontSize = 15.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
                     )
                 }
 
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
-                ) {
+                IconButton(onClick = onDismiss) {
                     Icon(Icons.Rounded.Close, contentDescription = "閉じる", tint = Color.White)
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                ModeChoiceRow(
+            // Open, minimal 2-column mode selector floating directly over the abstract background
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                MinimalModeOption(
                     iconRes = R.drawable.ic_clock_loader_20,
                     title = "ポモドーロ",
-                    subtitle = "${formatDurationJa(pomodoroConfig.focusSec.toLong())} / ${formatDurationJa(pomodoroConfig.shortBreakSec.toLong())}",
-                    index = 0,
-                    total = 2,
-                    onClick = { onSelectMode(StudyMode.Pomodoro) }
+                    subtitle = "${formatDurationJa(pomodoroConfig.focusSec.toLong())} · ${formatDurationJa(pomodoroConfig.shortBreakSec.toLong())}",
+                    onClick = { onSelectMode(StudyMode.Pomodoro) },
+                    modifier = Modifier.weight(1f)
                 )
 
-                ModeChoiceRow(
+                MinimalModeOption(
                     iconRes = R.drawable.ic_timer_3_alt_1,
                     title = "ストップウォッチ",
                     subtitle = "フリー計測",
-                    index = 1,
-                    total = 2,
-                    onClick = { onSelectMode(StudyMode.Stopwatch) }
+                    onClick = { onSelectMode(StudyMode.Stopwatch) },
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
 
 @Composable
-private fun ModeChoiceRow(
+private fun MinimalModeOption(
     iconRes: Int,
     title: String,
     subtitle: String,
-    index: Int,
-    total: Int,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(microStripShape(index, total))
-            .background(Color.Black.copy(alpha = 0.42f))
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color.White.copy(alpha = 0.14f))
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 22.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 16.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = title,
-                tint = Color.White,
-                modifier = Modifier.size(28.dp)
-            )
-            Text(
-                text = title,
-                fontSize = 18.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = Color.White
-            )
-        }
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = title,
+            tint = Color.White,
+            modifier = Modifier.size(34.dp)
+        )
+        Text(
+            text = title,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            color = Color.White,
+            textAlign = TextAlign.Center
+        )
         Text(
             text = subtitle,
-            fontSize = 12.sp,
-            color = Color.White.copy(alpha = 0.72f)
+            fontSize = 11.sp,
+            color = Color.White.copy(alpha = 0.72f),
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -187,7 +175,7 @@ fun ActiveStudyScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
+                .background(Color.Black.copy(alpha = 0.20f))
         )
 
         Column(
@@ -195,26 +183,22 @@ fun ActiveStudyScreen(
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 28.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Top Subject & Mode Pill
+            // Top Subject & Phase
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.36f))
-                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(11.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
                             .background(Color(timer.subjectColorArgb))
                     )
@@ -227,117 +211,110 @@ fun ActiveStudyScreen(
                 }
 
                 val phaseLabel = if (timer.mode == StudyMode.Pomodoro) {
-                    "${timer.phase.label} · セット ${timer.completedSets + 1}/${timer.totalSetsTarget}"
+                    "${timer.phase.label} · ${timer.completedSets + 1}/${timer.totalSetsTarget}"
                 } else {
                     "ストップウォッチ"
                 }
                 Text(
-                    text = if (timer.isPaused) "$phaseLabel（一時停止中）" else phaseLabel,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color.White.copy(alpha = 0.85f)
+                    text = if (timer.isPaused) "$phaseLabel · 一時停止" else phaseLabel,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.75f)
                 )
             }
 
-            // Center Timer Display with Subtle Ring
-            Box(
-                modifier = Modifier.size(270.dp),
-                contentAlignment = Alignment.Center
+            // Center Fixed-Width Tabular Timer (never jitters horizontally)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                val progress = if (timer.mode == StudyMode.Pomodoro && timer.phaseTotalSec > 0L) {
-                    (timer.displaySec.toFloat() / timer.phaseTotalSec.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    1f
-                }
+                FixedWidthTimerText(text = formatDurationHms(timer.displaySec))
 
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = Stroke(width = 6.dp.toPx(), cap = StrokeCap.Round)
-                    drawArc(
-                        color = Color.White.copy(alpha = 0.16f),
-                        startAngle = -90f,
-                        sweepAngle = 360f,
-                        useCenter = false,
-                        style = stroke
-                    )
-                    if (timer.mode == StudyMode.Pomodoro) {
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.92f),
-                            startAngle = -90f,
-                            sweepAngle = 360f * progress,
-                            useCenter = false,
-                            style = stroke
-                        )
-                    }
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = formatDurationHms(timer.displaySec),
-                        fontSize = 54.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
-                        letterSpacing = 1.sp
-                    )
-                    if (timer.mode == StudyMode.Pomodoro && timer.accumulatedStudySec > 0L) {
-                        Text(
-                            text = "累計集中 ${formatDurationJa(timer.accumulatedStudySec)}",
-                            fontSize = 12.sp,
-                            color = Color.White.copy(alpha = 0.72f)
+                if (timer.mode == StudyMode.Pomodoro && timer.phaseTotalSec > 0L) {
+                    val progress = (timer.displaySec.toFloat() / timer.phaseTotalSec.toFloat()).coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .width(180.dp)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.22f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress)
+                                .fillMaxHeight()
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.9f))
                         )
                     }
                 }
             }
 
-            // Bottom Controls: 一時停止 & 終了
+            // Bottom Minimal Controls
             Row(
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
+                horizontalArrangement = Arrangement.spacedBy(36.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(bottom = 16.dp)
+                modifier = Modifier.padding(bottom = 20.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.22f))
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                        .clickable(onClick = onTogglePause)
-                        .padding(horizontal = 26.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (timer.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(22.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onTogglePause
                     )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.18f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = if (timer.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                            contentDescription = if (timer.isPaused) "再開" else "一時停止",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                     Text(
                         text = if (timer.isPaused) "再開" else "一時停止",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.8f)
                     )
                 }
 
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable { showFinishConfirm = true }
-                        .padding(horizontal = 26.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Stop,
-                        contentDescription = null,
-                        tint = Color(0xFF111113),
-                        modifier = Modifier.size(22.dp)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showFinishConfirm = true }
                     )
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(58.dp)
+                            .clip(CircleShape)
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Stop,
+                            contentDescription = "終了",
+                            tint = Color(0xFF111113),
+                            modifier = Modifier.size(26.dp)
+                        )
+                    }
                     Text(
                         text = "終了",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF111113)
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color.White.copy(alpha = 0.8f)
                     )
                 }
             }
@@ -356,4 +333,32 @@ fun ActiveStudyScreen(
         },
         onDismiss = { showFinishConfirm = false }
     )
+}
+
+@Composable
+private fun FixedWidthTimerText(text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        text.forEach { ch ->
+            val cellWidth = if (ch == ':') 18.dp else 40.dp
+            Box(
+                modifier = Modifier.width(cellWidth),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = ch.toString(),
+                    style = TextStyle(
+                        fontFamily = LineSeedJp,
+                        fontSize = 64.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontFeatureSettings = "tnum"
+                    ),
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+    }
 }

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,6 +40,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +62,19 @@ fun StudyHomeScreen(
     val weekBars = remember(vm.weekOffset, vm.subjects, vm.sessions) {
         StudyAnalytics.computeWeekBars(vm.weekOffset, vm.subjects, vm.sessions)
     }
+    val weekShares = remember(weekBars, vm.subjects) {
+        val bySubject = mutableMapOf<String, Long>()
+        weekBars.forEach { bar ->
+            bar.segments.forEach { seg ->
+                bySubject[seg.subjectId] = (bySubject[seg.subjectId] ?: 0L) + seg.seconds
+            }
+        }
+        val total = bySubject.values.sum().coerceAtLeast(1L)
+        vm.subjects.mapNotNull { s ->
+            val sec = bySubject[s.id] ?: 0L
+            if (sec > 0L) SubjectShare(s, sec, sec.toFloat() / total.toFloat()) else null
+        }.sortedByDescending { it.totalSec }
+    }
     var selectedDate by remember(vm.weekOffset) { mutableStateOf<LocalDate?>(null) }
 
     LazyColumn(
@@ -72,7 +85,6 @@ fun StudyHomeScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
         verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
-        // Minimal Header (no extra subtitle)
         item {
             Text(
                 text = "m4na",
@@ -83,38 +95,36 @@ fun StudyHomeScreen(
             )
         }
 
-        // Frameless Time Summary Strip: 総勉強時間・今月・今日
+        // Centered Time Summary: Big number on top, label below
         item {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                FramelessStatItem(
-                    label = "総勉強時間",
+                CenteredStatItem(
                     value = formatDurationJa(summary.totalSec),
+                    label = "総勉強時間",
                     accent = false,
                     modifier = Modifier.weight(1f)
                 )
-                FramelessStatItem(
-                    label = "今月",
+                CenteredStatItem(
                     value = formatDurationJa(summary.monthSec),
+                    label = "今月",
                     accent = false,
                     modifier = Modifier.weight(1f)
                 )
-                FramelessStatItem(
-                    label = "今日",
+                CenteredStatItem(
                     value = formatDurationJa(summary.todaySec),
+                    label = "今日",
                     accent = true,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Frameless Weekly Stacked Bar Chart (no box, no redundant title)
+        // Symmetrical Weekly Stacked Bar Chart
         item {
-            FramelessWeeklyChart(
+            SymmetricalWeeklyChart(
                 weekBars = weekBars,
                 weekOffset = vm.weekOffset,
                 selectedDate = selectedDate,
@@ -124,7 +134,14 @@ fun StudyHomeScreen(
             )
         }
 
-        // Subject List (m4mo micro-strip style, no heading, no play-button clutter)
+        // Donut Chart + Subject Legend below weekly chart (only when week has data)
+        if (weekShares.isNotEmpty()) {
+            item {
+                WeeklyDonutBreakdown(shares = weekShares)
+            }
+        }
+
+        // Subject List (m4mo micro-strips)
         item {
             if (vm.subjects.isEmpty()) {
                 Box(
@@ -161,36 +178,39 @@ fun StudyHomeScreen(
 }
 
 @Composable
-private fun FramelessStatItem(
-    label: String,
+private fun CenteredStatItem(
     value: String,
+    label: String,
     accent: Boolean,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
         modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
+        Text(
+            text = value,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (accent) cs.primary else cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
         Text(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
-            color = cs.onSurfaceVariant
-        )
-        Text(
-            text = value,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = if (accent) cs.primary else cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = cs.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }
 
 @Composable
-private fun FramelessWeeklyChart(
+private fun SymmetricalWeeklyChart(
     weekBars: List<DayBarData>,
     weekOffset: Int,
     selectedDate: LocalDate?,
@@ -258,80 +278,74 @@ private fun FramelessWeeklyChart(
         val chartHeight = 148.dp
         val gridLineColor = cs.onSurface.copy(alpha = 0.08f)
 
-        Row(
+        // Full-width symmetrical chart: Y-axis ticks overlaid subtly on left edge so bars center symmetrically
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(chartHeight),
-            verticalAlignment = Alignment.Bottom
+                .height(chartHeight)
         ) {
-            Column(
-                modifier = Modifier
-                    .width(38.dp)
-                    .fillMaxHeight(),
-                verticalArrangement = Arrangement.SpaceBetween,
-                horizontalAlignment = Alignment.End
-            ) {
-                yTicks.forEach { h ->
-                    Text(
-                        text = if (h == 0) "0" else "${h}h",
-                        fontSize = 10.sp,
-                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(end = 6.dp)
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val count = (yTicks.size - 1).coerceAtLeast(1)
+                for (i in 0..count) {
+                    val y = size.height * (i.toFloat() / count.toFloat())
+                    drawLine(
+                        color = gridLineColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = 1.dp.toPx()
                     )
                 }
             }
 
-            Box(
+            Column(
                 modifier = Modifier
-                    .weight(1f)
                     .fillMaxHeight()
+                    .padding(start = 2.dp),
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val count = (yTicks.size - 1).coerceAtLeast(1)
-                    for (i in 0..count) {
-                        val y = size.height * (i.toFloat() / count.toFloat())
-                        drawLine(
-                            color = gridLineColor,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
+                yTicks.forEach { h ->
+                    Text(
+                        text = if (h == 0) "" else "${h}h",
+                        fontSize = 9.sp,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.55f)
+                    )
                 }
+            }
 
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.Bottom
-                ) {
-                    val maxChartSec = (maxHours * 3600f).coerceAtLeast(1f)
-                    weekBars.forEach { bar ->
-                        val isSelected = bar.date == selectedDate
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .clickable { onSelectDate(bar.date) }
-                                .padding(horizontal = 6.dp),
-                            contentAlignment = Alignment.BottomCenter
-                        ) {
-                            if (bar.totalSec > 0L) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val barWidth = size.width
-                                    var currentBottom = size.height
-                                    val totalSegments = bar.segments.size
-                                    bar.segments.forEachIndexed { idx, seg ->
-                                        val segH = (seg.seconds / maxChartSec) * size.height
-                                        val top = (currentBottom - segH).coerceAtLeast(0f)
-                                        val corner = if (idx == totalSegments - 1) CornerRadius(4.dp.toPx(), 4.dp.toPx()) else CornerRadius.Zero
-                                        drawRoundRect(
-                                            color = Color(seg.colorArgb).copy(alpha = if (selectedDate == null || isSelected) 1f else 0.4f),
-                                            topLeft = Offset(0f, top),
-                                            size = Size(barWidth, (currentBottom - top).coerceAtLeast(2f)),
-                                            cornerRadius = corner
-                                        )
-                                        currentBottom = top
-                                    }
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                val maxChartSec = (maxHours * 3600f).coerceAtLeast(1f)
+                weekBars.forEach { bar ->
+                    val isSelected = bar.date == selectedDate
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable { onSelectDate(bar.date) }
+                            .padding(horizontal = 6.dp),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        if (bar.totalSec > 0L) {
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val barWidth = size.width
+                                var currentBottom = size.height
+                                val totalSegments = bar.segments.size
+                                bar.segments.forEachIndexed { idx, seg ->
+                                    val segH = (seg.seconds / maxChartSec) * size.height
+                                    val top = (currentBottom - segH).coerceAtLeast(0f)
+                                    val corner = if (idx == totalSegments - 1) CornerRadius(4.dp.toPx(), 4.dp.toPx()) else CornerRadius.Zero
+                                    drawRoundRect(
+                                        color = Color(seg.colorArgb).copy(alpha = if (selectedDate == null || isSelected) 1f else 0.4f),
+                                        topLeft = Offset(0f, top),
+                                        size = Size(barWidth, (currentBottom - top).coerceAtLeast(2f)),
+                                        cornerRadius = corner
+                                    )
+                                    currentBottom = top
                                 }
                             }
                         }
@@ -341,29 +355,30 @@ private fun FramelessWeeklyChart(
         }
 
         val dayLabels = listOf("月", "火", "水", "木", "金", "土", "日")
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.width(38.dp))
-            Row(modifier = Modifier.weight(1f)) {
-                weekBars.forEachIndexed { idx, bar ->
-                    val isToday = bar.date == LocalDate.now()
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clickable { onSelectDate(bar.date) },
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "${bar.date.monthValue}/${bar.date.dayOfMonth}",
-                            fontSize = 10.sp,
-                            fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Medium,
-                            color = if (isToday) cs.primary else cs.onSurfaceVariant
-                        )
-                        Text(
-                            text = dayLabels.getOrElse(idx) { "" },
-                            fontSize = 10.sp,
-                            color = if (isToday) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp)
+        ) {
+            weekBars.forEachIndexed { idx, bar ->
+                val isToday = bar.date == LocalDate.now()
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onSelectDate(bar.date) },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = "${bar.date.monthValue}/${bar.date.dayOfMonth}",
+                        fontSize = 10.sp,
+                        fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = if (isToday) cs.primary else cs.onSurfaceVariant
+                    )
+                    Text(
+                        text = dayLabels.getOrElse(idx) { "" },
+                        fontSize = 10.sp,
+                        color = if (isToday) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f)
+                    )
                 }
             }
         }
@@ -410,6 +425,61 @@ private fun FramelessWeeklyChart(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyDonutBreakdown(shares: List<SubjectShare>) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(24.dp)
+    ) {
+        Canvas(modifier = Modifier.size(104.dp)) {
+            val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Butt)
+            var startAngle = -90f
+            shares.forEach { share ->
+                val sweep = (share.ratio * 360f).coerceAtLeast(2f)
+                drawArc(
+                    color = share.subject.color,
+                    startAngle = startAngle,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    style = stroke
+                )
+                startAngle += sweep
+            }
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            shares.forEach { share ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(share.subject.color)
+                    )
+                    Text(
+                        text = "${share.subject.name} : ${formatDurationJa(share.totalSec)}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }

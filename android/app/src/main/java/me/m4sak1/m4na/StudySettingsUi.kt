@@ -5,14 +5,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,14 +41,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gradient
 import androidx.compose.material.icons.rounded.Palette
@@ -50,12 +55,16 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,11 +72,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 
 @Composable
 fun StudySettingsScreen(
@@ -75,6 +91,10 @@ fun StudySettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
+    val navEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val slideTween = tween<IntOffset>(durationMillis = 260, easing = navEase)
+    val scaleTween = tween<Float>(durationMillis = 250, easing = navEase)
+
     AnimatedContent(
         targetState = vm.settingsPage,
         modifier = modifier
@@ -83,11 +103,19 @@ fun StudySettingsScreen(
         transitionSpec = {
             val forward = targetState != SettingsPage.Root
             if (forward) {
-                (slideInHorizontally(M4naMotion.expressiveSpatial()) { it / 4 } + fadeIn(M4naMotion.effectsTween()))
-                    .togetherWith(slideOutHorizontally(M4naMotion.expressiveSpatial()) { -it / 5 } + fadeOut(M4naMotion.effectsTween(120)))
+                (slideInHorizontally(slideTween) { (it * 0.16f).toInt() } +
+                    scaleIn(scaleTween, initialScale = 0.97f) +
+                    fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } +
+                        scaleOut(scaleTween, targetScale = 0.98f) +
+                        fadeOut(tween(120)))
             } else {
-                (slideInHorizontally(M4naMotion.expressiveSpatial()) { -it / 5 } + fadeIn(M4naMotion.effectsTween()))
-                    .togetherWith(slideOutHorizontally(M4naMotion.expressiveSpatial()) { it / 4 } + fadeOut(M4naMotion.effectsTween(120)))
+                (slideInHorizontally(slideTween) { -(it * 0.16f).toInt() } +
+                    scaleIn(scaleTween, initialScale = 0.97f) +
+                    fadeIn(tween(180))) togetherWith
+                    (slideOutHorizontally(slideTween) { (it * 0.18f).toInt() } +
+                        scaleOut(scaleTween, targetScale = 0.97f) +
+                        fadeOut(tween(120)))
             }
         },
         label = "settingsPageTransition"
@@ -197,11 +225,26 @@ private fun SettingsRootPage(vm: StudyViewModel) {
 @Composable
 private fun SettingsSubjectsPage(vm: StudyViewModel) {
     val cs = MaterialTheme.colorScheme
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+
     var editingSubject by remember { mutableStateOf<Subject?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
     var deletingSubject by remember { mutableStateOf<Subject?>(null) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    // Local drag-and-drop state
+    var localList by remember { mutableStateOf(vm.subjects) }
+    LaunchedEffect(vm.subjects) { localList = vm.subjects }
+
+    var draggingIndex by remember { mutableIntStateOf(-1) }
+    var dragOffsetY by remember { mutableFloatStateOf(0f) }
+    val rowStepPx = with(density) { 64.dp.toPx() }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
         SettingsSubPageHeader(
             title = "教科設定",
             onBack = { vm.backFromSettingsPage() },
@@ -221,17 +264,76 @@ private fun SettingsSubjectsPage(vm: StudyViewModel) {
             }
         )
 
+        Text(
+            text = "長押ししてドラッグで並び替え",
+            fontSize = 12.sp,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.padding(start = 22.dp, bottom = 8.dp)
+        )
+
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 36.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            itemsIndexed(vm.subjects, key = { _, s -> s.id }) { idx, subject ->
+            itemsIndexed(localList, key = { _, s -> s.id }) { idx, subject ->
+                val isDragging = idx == draggingIndex
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(microStripShape(idx, vm.subjects.size))
-                        .background(cs.surface)
+                        .zIndex(if (isDragging) 1f else 0f)
+                        .graphicsLayer {
+                            translationY = if (isDragging) dragOffsetY else 0f
+                            scaleX = if (isDragging) 1.02f else 1f
+                            scaleY = if (isDragging) 1.02f else 1f
+                        }
+                        .clip(microStripShape(idx, localList.size))
+                        .background(if (isDragging) cs.surfaceContainerHigh else cs.surface)
+                        .pointerInput(subject.id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    val startIdx = localList.indexOfFirst { it.id == subject.id }
+                                    if (startIdx >= 0) {
+                                        draggingIndex = startIdx
+                                        dragOffsetY = 0f
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    if (draggingIndex !in localList.indices) return@detectDragGesturesAfterLongPress
+                                    dragOffsetY += dragAmount.y
+                                    while (dragOffsetY > rowStepPx * 0.65f && draggingIndex < localList.lastIndex) {
+                                        val mutable = localList.toMutableList()
+                                        val item = mutable.removeAt(draggingIndex)
+                                        mutable.add(draggingIndex + 1, item)
+                                        localList = mutable
+                                        draggingIndex += 1
+                                        dragOffsetY -= rowStepPx
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    while (dragOffsetY < -rowStepPx * 0.65f && draggingIndex > 0) {
+                                        val mutable = localList.toMutableList()
+                                        val item = mutable.removeAt(draggingIndex)
+                                        mutable.add(draggingIndex - 1, item)
+                                        localList = mutable
+                                        draggingIndex -= 1
+                                        dragOffsetY += rowStepPx
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragEnd = {
+                                    draggingIndex = -1
+                                    dragOffsetY = 0f
+                                    vm.reorderSubjects(localList)
+                                },
+                                onDragCancel = {
+                                    draggingIndex = -1
+                                    dragOffsetY = 0f
+                                    localList = vm.subjects
+                                }
+                            )
+                        }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
@@ -241,9 +343,15 @@ private fun SettingsSubjectsPage(vm: StudyViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
+                        Icon(
+                            Icons.Rounded.DragHandle,
+                            contentDescription = "並び替え",
+                            tint = cs.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(18.dp)
+                        )
                         Box(
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(12.dp)
                                 .clip(CircleShape)
                                 .background(subject.color)
                         )
@@ -251,30 +359,6 @@ private fun SettingsSubjectsPage(vm: StudyViewModel) {
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(
-                            onClick = { vm.moveSubject(idx, -1) },
-                            enabled = idx > 0,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.ArrowUpward,
-                                contentDescription = "上へ",
-                                tint = if (idx > 0) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.25f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = { vm.moveSubject(idx, 1) },
-                            enabled = idx < vm.subjects.lastIndex,
-                            modifier = Modifier.size(34.dp)
-                        ) {
-                            Icon(
-                                Icons.Rounded.ArrowDownward,
-                                contentDescription = "下へ",
-                                tint = if (idx < vm.subjects.lastIndex) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.25f),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
                         IconButton(onClick = { editingSubject = subject }, modifier = Modifier.size(34.dp)) {
                             Icon(Icons.Rounded.Edit, contentDescription = "編集", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
@@ -327,35 +411,37 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
     val cfg = vm.pomodoroConfig
     var selectedPhaseTab by remember { mutableStateOf(PomodoroPhase.Focus) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
         SettingsSubPageHeader(title = "ポモドーロ設定", onBack = { vm.backFromSettingsPage() })
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
-            // Custom Infinite Scroll Time Picker Card
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("時間設定（無限スクロール）", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Frameless Time Picker Section
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(CircleShape)
+                        .background(cs.surface)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     PomodoroPhase.entries.forEach { phase ->
                         val selected = selectedPhaseTab == phase
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) cs.primary else cs.surfaceContainer)
+                                .clip(CircleShape)
+                                .background(if (selected) cs.primary else Color.Transparent)
                                 .clickable { selectedPhaseTab = phase }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
@@ -364,7 +450,7 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                                 text = phase.label,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) cs.onPrimary else cs.onSurface
+                                color = if (selected) cs.onPrimary else cs.onSurfaceVariant
                             )
                         }
                     }
@@ -389,24 +475,19 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                 )
             }
 
-            // Sets before long break
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("長休憩までのセット数", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+            HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
+
+            // Frameless Sets Before Long Break
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("長休憩までのセット数", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (2..6).forEach { count ->
                         val selected = cfg.setsBeforeLongBreak == count
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) cs.primary else cs.surfaceContainer)
+                                .clip(CircleShape)
+                                .background(if (selected) cs.primary else cs.surface)
                                 .clickable { vm.updatePomodoroConfig(cfg.copy(setsBeforeLongBreak = count)) }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
@@ -422,15 +503,10 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                 }
             }
 
-            // Status-based Background Toggle & Per-phase Selection
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
+            HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
+
+            // Frameless Phase Background Toggle & Selectors
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -438,7 +514,7 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("ステータス別に背景を変える", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                        Text("集中・小休憩・長休憩ごとに異なる背景を表示", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                        Text("集中・小休憩・長休憩で背景を切り替え", fontSize = 12.sp, color = cs.onSurfaceVariant)
                     }
                     Spacer(Modifier.width(12.dp))
                     StudySwitch(
@@ -448,19 +524,19 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                 }
 
                 AnimatedVisibility(visible = cfg.changeBgByPhase) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         PhaseBgRow(
-                            label = "集中中の背景",
+                            label = "集中",
                             selected = cfg.focusBg,
                             onSelect = { vm.updatePomodoroConfig(cfg.copy(focusBg = it)) }
                         )
                         PhaseBgRow(
-                            label = "小休憩の背景",
+                            label = "小休憩",
                             selected = cfg.shortBreakBg,
                             onSelect = { vm.updatePomodoroConfig(cfg.copy(shortBreakBg = it)) }
                         )
                         PhaseBgRow(
-                            label = "長休憩の背景",
+                            label = "長休憩",
                             selected = cfg.longBreakBg,
                             onSelect = { vm.updatePomodoroConfig(cfg.copy(longBreakBg = it)) }
                         )
@@ -478,17 +554,18 @@ private fun PhaseBgRow(
     onSelect: (BackgroundPreset) -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BackgroundPreset.entries.forEach { preset ->
                 val active = preset == selected
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
                         .background(Color(preset.colors[0]))
                         .border(
@@ -504,7 +581,7 @@ private fun PhaseBgRow(
                             Icons.Rounded.Check,
                             contentDescription = preset.label,
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
@@ -518,22 +595,26 @@ private fun SettingsBackgroundPage(vm: StudyViewModel) {
     val cs = MaterialTheme.colorScheme
     val cfg = vm.backgroundConfig
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
         SettingsSubPageHeader(title = "背景設定", onBack = { vm.backFromSettingsPage() })
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Live Preview Box
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(170.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(RoundedCornerShape(24.dp))
             ) {
                 AnimatedAbstractBackground(preset = cfg.selectedPreset)
                 Box(
@@ -553,19 +634,16 @@ private fun SettingsBackgroundPage(vm: StudyViewModel) {
                 }
             }
 
-            // Random Each Time Toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(cs.surface)
-                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text("毎回ランダムに選択", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                    Text("勉強開始ごとに背景をランダムに切り替えます", fontSize = 12.sp, color = cs.onSurfaceVariant)
+                    Text("開始ごとに背景をランダムに切り替え", fontSize = 12.sp, color = cs.onSurfaceVariant)
                 }
                 Spacer(Modifier.width(12.dp))
                 StudySwitch(
@@ -574,25 +652,16 @@ private fun SettingsBackgroundPage(vm: StudyViewModel) {
                 )
             }
 
-            // Presets
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text("背景プリセット", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                BackgroundPreset.entries.forEach { preset ->
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                BackgroundPreset.entries.forEachIndexed { idx, preset ->
                     val selected = cfg.selectedPreset == preset
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (selected) cs.primaryContainer else cs.surfaceContainer)
+                            .clip(microStripShape(idx, BackgroundPreset.entries.size))
+                            .background(if (selected) cs.primaryContainer else cs.surface)
                             .clickable { vm.updateBackgroundConfig(cfg.copy(selectedPreset = preset)) }
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -637,36 +706,33 @@ private fun SettingsBackgroundPage(vm: StudyViewModel) {
 @Composable
 private fun SettingsAppearancePage(vm: StudyViewModel) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
         SettingsSubPageHeader(title = "テーマ・アイコン", onBack = { vm.backFromSettingsPage() })
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp)
         ) {
             // Theme Mode
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("外観モード", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("外観モード", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemeMode.entries.forEach { mode ->
                         val selected = vm.themeMode == mode
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (selected) cs.primary else cs.surfaceContainer)
+                                .clip(CircleShape)
+                                .background(if (selected) cs.primary else cs.surface)
                                 .clickable { vm.updateThemeMode(mode) }
-                                .padding(vertical = 10.dp),
+                                .padding(vertical = 11.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -680,16 +746,11 @@ private fun SettingsAppearancePage(vm: StudyViewModel) {
                 }
             }
 
-            // Accent Color (5 standard + 5 neon in 2x5 grid)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("テーマカラー", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+            HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
+
+            // Accent Color (2x5 grid)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("テーマカラー", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                 StudyAccent.entries.chunked(5).forEach { rowAccents ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         rowAccents.forEach { accent ->
@@ -732,22 +793,15 @@ private fun SettingsAppearancePage(vm: StudyViewModel) {
                 }
             }
 
-            // App Icon Presets (Psychology Alt with auto-paired foreground color)
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("アプリアイコン", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Text("背景色に合わせてアイコン線色が自動ペアリングされます", fontSize = 12.sp, color = cs.onSurfaceVariant)
+            HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
 
+            // App Icon Presets (';' icon with auto-paired foreground color)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("アプリアイコン", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                 AppIconPreset.entries.chunked(3).forEach { rowIcons ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         rowIcons.forEach { preset ->
                             val selected = vm.appIconPreset == preset
@@ -757,11 +811,11 @@ private fun SettingsAppearancePage(vm: StudyViewModel) {
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(20.dp))
-                                    .background(if (selected) cs.primaryContainer else cs.surfaceContainer)
+                                    .background(if (selected) cs.primaryContainer else cs.surface)
                                     .clickable { vm.updateAppIcon(preset) }
                                     .padding(vertical = 12.dp)
                             ) {
-                                AppIconBadge(preset = preset, size = 48.dp)
+                                AppIconBadge(preset = preset, size = 46.dp)
                                 Text(
                                     text = preset.label,
                                     fontSize = 11.sp,
@@ -794,53 +848,60 @@ private fun SettingsBackupPage(vm: StudyViewModel) {
         if (uri != null) pendingImportUri = uri
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+    ) {
         SettingsSubPageHeader(title = "バックアップ・復元", onBack = { vm.backFromSettingsPage() })
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
             ) {
-                Text("ローカルデータ統計", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Text("登録教科数: ${vm.subjects.size}件", fontSize = 13.sp, color = cs.onSurfaceVariant)
-                Text("学習セッション記録数: ${vm.sessions.size}件", fontSize = 13.sp, color = cs.onSurfaceVariant)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${vm.subjects.size}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface)
+                    Text("登録教科", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                }
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("${vm.sessions.size}", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface)
+                    Text("学習記録", fontSize = 11.sp, color = cs.onSurfaceVariant)
+                }
             }
 
-            Button(
-                onClick = { exportLauncher.launch("m4na-backup.json") },
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("JSON でバックアップを保存", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(
+                    onClick = { exportLauncher.launch("m4na-backup.json") },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = cs.primary, contentColor = cs.onPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                ) {
+                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("JSON でバックアップを保存", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
 
-            Button(
-                onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
-                shape = RoundedCornerShape(24.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = cs.surfaceContainerHigh, contentColor = cs.onSurface),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-            ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("バックアップから復元", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = cs.surface, contentColor = cs.onSurface),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("バックアップから復元", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

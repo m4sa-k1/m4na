@@ -205,13 +205,8 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun moveSubject(index: Int, delta: Int) {
-        val target = index + delta
-        if (index !in subjects.indices || target !in subjects.indices) return
-        val mutable = subjects.toMutableList()
-        val item = mutable.removeAt(index)
-        mutable.add(target, item)
-        val reordered = mutable.mapIndexed { idx, s -> s.copy(sortOrder = idx) }
+    fun reorderSubjects(newOrder: List<Subject>) {
+        val reordered = newOrder.mapIndexed { idx, s -> s.copy(sortOrder = idx) }
         subjects = reordered
         viewModelScope.launch {
             withContext(Dispatchers.IO) { db.updateSubjectOrders(reordered.map { it.id }) }

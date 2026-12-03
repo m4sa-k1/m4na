@@ -49,9 +49,13 @@ data class StudyAnalyticsReport(
     val activeDaysCount: Int,
     val totalPomodoroSets: Int,
     val avgSessionSec: Long,
+    val totalSec: Long,
+    val bestDaySec: Long,
     val subjectShares: List<SubjectShare>,
     val timeSlots: List<TimeSlotBucket>,
     val weekdayTotals: List<Pair<String, Long>>,
+    val heatmapGrid: List<List<Long>>, // 7 weekdays (Mon..Sun) x 24 hours (0..23)
+    val maxHeatmapSec: Long,
     val advices: List<String>
 )
 
@@ -147,6 +151,7 @@ object StudyAnalytics {
         // 4 time buckets: 朝(5-11), 昼(11-17), 夕(17-22), 夜(22-5)
         val slotTotals = LongArray(4)
         val weekdayTotals = LongArray(7) // Mon=0 .. Sun=6
+        val heatmap = Array(7) { LongArray(24) }
 
         for (s in sessions) {
             val zdt = Instant.ofEpochMilli(s.startedAt).atZone(zone)
@@ -161,7 +166,7 @@ object StudyAnalytics {
                 lastWeekSec += s.durationSec
             }
 
-            val hour = zdt.hour
+            val hour = zdt.hour.coerceIn(0, 23)
             val slotIdx = when (hour) {
                 in 5..10 -> 0
                 in 11..16 -> 1
@@ -169,7 +174,9 @@ object StudyAnalytics {
                 else -> 3
             }
             slotTotals[slotIdx] += s.durationSec
-            weekdayTotals[d.dayOfWeek.value - 1] += s.durationSec
+            val wdIdx = (d.dayOfWeek.value - 1).coerceIn(0, 6)
+            weekdayTotals[wdIdx] += s.durationSec
+            heatmap[wdIdx][hour] += s.durationSec
         }
 
         // Streak calculation (counting today or yesterday if today hasn't started yet)
@@ -221,6 +228,10 @@ object StudyAnalytics {
             avgSessionSec = avgSession
         )
 
+        val heatmapGrid = heatmap.map { it.toList() }
+        val maxHeatmapSec = heatmap.maxOfOrNull { row -> row.maxOrNull() ?: 0L } ?: 0L
+        val bestDaySec = dayTotals.values.maxOrNull() ?: 0L
+
         return StudyAnalyticsReport(
             streakDays = streak,
             thisWeekSec = thisWeekSec,
@@ -229,9 +240,13 @@ object StudyAnalytics {
             activeDaysCount = activeDays,
             totalPomodoroSets = totalPomodoroSets,
             avgSessionSec = avgSession,
+            totalSec = totalSec,
+            bestDaySec = bestDaySec,
             subjectShares = subjectShares,
             timeSlots = timeSlots,
             weekdayTotals = weekdayList,
+            heatmapGrid = heatmapGrid,
+            maxHeatmapSec = maxHeatmapSec,
             advices = advices
         )
     }

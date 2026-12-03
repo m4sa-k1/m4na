@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,8 +15,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -54,19 +59,36 @@ fun StudyAnalyticsScreen(
             )
         }
 
-        // Frameless Key Metrics Strip
+        // Centered Key Metrics (Big number on top, label below)
         item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                AnalyticsMetric("連続", "${report.streakDays}日", accent = true, modifier = Modifier.weight(1f))
-                AnalyticsMetric("今週", formatDurationJa(report.thisWeekSec), accent = false, modifier = Modifier.weight(1f))
-                AnalyticsMetric("日平均", formatDurationJa(report.dailyAverageSec), accent = false, modifier = Modifier.weight(1f))
-                AnalyticsMetric("ポモドーロ", "${report.totalPomodoroSets}回", accent = false, modifier = Modifier.weight(1f))
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    CenteredAnalyticsMetric("${report.streakDays}日", "連続", accent = true, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationJa(report.thisWeekSec), "今週", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationJa(report.dailyAverageSec), "日平均", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric("${report.totalPomodoroSets}回", "ポモドーロ", accent = false, modifier = Modifier.weight(1f))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    CenteredAnalyticsMetric(formatDurationJa(report.totalSec), "累計", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationJa(report.bestDaySec), "1日最高", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationJa(report.avgSessionSec), "平均1回", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric("${report.activeDaysCount}日", "学習日数", accent = false, modifier = Modifier.weight(1f))
+                }
             }
+        }
+
+        // Concentration Heatmap (Weekday x 24h, inspired by Attachment 2)
+        item {
+            ConcentrationHeatmap(
+                grid = report.heatmapGrid,
+                maxSec = report.maxHeatmapSec
+            )
         }
 
         // Advice micro-strips
@@ -98,7 +120,7 @@ fun StudyAnalyticsScreen(
             }
         }
 
-        // Subject Share (frameless)
+        // Subject Share
         if (report.subjectShares.isNotEmpty()) {
             item {
                 Column(
@@ -154,7 +176,46 @@ fun StudyAnalyticsScreen(
             }
         }
 
-        // Time-of-day Concentration (frameless)
+        // Weekday Trend
+        item {
+            val maxWeekdaySec = report.weekdayTotals.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("曜日別の傾向", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    report.weekdayTotals.forEach { (dayLabel, sec) ->
+                        val ratio = (sec.toFloat() / maxWeekdaySec.toFloat()).coerceIn(0f, 1f)
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(18.dp)
+                                    .height((48f * ratio).dp.coerceAtLeast(if (sec > 0L) 4.dp else 2.dp))
+                                    .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp))
+                                    .background(if (sec > 0L) cs.primary else cs.surfaceContainer)
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(dayLabel, fontSize = 11.sp, color = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Time-of-day Concentration
         item {
             Column(
                 modifier = Modifier
@@ -204,20 +265,135 @@ fun StudyAnalyticsScreen(
 }
 
 @Composable
-private fun AnalyticsMetric(
-    label: String,
+private fun ConcentrationHeatmap(
+    grid: List<List<Long>>,
+    maxSec: Long
+) {
+    val cs = MaterialTheme.colorScheme
+    val weekdays = listOf("月", "火", "水", "木", "金", "土", "日")
+    val levelAlphas = listOf(0f, 0.25f, 0.48f, 0.72f, 1.0f)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text("集中した時間帯の傾向", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+
+        // Hour ticks row
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(Modifier.width(20.dp))
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                listOf("0", "6", "12", "18", "23").forEach { h ->
+                    Text(h, fontSize = 9.sp, color = cs.onSurfaceVariant.copy(alpha = 0.7f))
+                }
+            }
+        }
+
+        // 7 x 24 Heatmap
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            weekdays.forEachIndexed { wdIdx, dayLabel ->
+                val row = grid.getOrNull(wdIdx).orEmpty()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = dayLabel,
+                        fontSize = 10.sp,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.width(20.dp)
+                    )
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        for (hr in 0..23) {
+                            val sec = row.getOrElse(hr) { 0L }
+                            val level = when {
+                                sec <= 0L || maxSec <= 0L -> 0
+                                else -> {
+                                    val r = sec.toFloat() / maxSec.toFloat()
+                                    when {
+                                        r < 0.25f -> 1
+                                        r < 0.50f -> 2
+                                        r < 0.75f -> 3
+                                        else -> 4
+                                    }
+                                }
+                            }
+                            val cellColor = if (level == 0) {
+                                cs.surfaceContainer
+                            } else {
+                                cs.primary.copy(alpha = levelAlphas[level])
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aspectRatio(0.65f)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(cellColor)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Legend: 少ない □□□□□ 多い
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("少ない", fontSize = 10.sp, color = cs.onSurfaceVariant)
+            Spacer(Modifier.width(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                levelAlphas.forEachIndexed { idx, a ->
+                    Box(
+                        modifier = Modifier
+                            .size(width = 18.dp, height = 10.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(if (idx == 0) cs.surfaceContainer else cs.primary.copy(alpha = a))
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("多い", fontSize = 10.sp, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun CenteredAnalyticsMetric(
     value: String,
+    label: String,
     accent: Boolean,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(label, fontSize = 11.sp, color = cs.onSurfaceVariant)
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
         Text(
             text = value,
-            fontSize = 18.sp,
+            fontSize = 19.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = if (accent) cs.primary else cs.onSurface
+            color = if (accent) cs.primary else cs.onSurface,
+            textAlign = TextAlign.Center,
+            maxLines = 1
+        )
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = cs.onSurfaceVariant,
+            textAlign = TextAlign.Center
         )
     }
 }

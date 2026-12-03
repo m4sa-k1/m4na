@@ -576,11 +576,11 @@ fun AppIconBadge(
             .background(Color(preset.bgHex)),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_psychology_alt),
-            contentDescription = preset.label,
-            tint = Color(preset.fgHex),
-            modifier = Modifier.size(size * 0.62f)
+        Text(
+            text = ";",
+            fontSize = (size.value * 0.56f).sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color(preset.fgHex)
         )
     }
 }
