@@ -15,11 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,118 +41,51 @@ fun StudyAnalyticsScreen(
             .fillMaxSize()
             .background(cs.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         item {
             Text(
                 text = "分析",
-                fontSize = 26.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = cs.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                modifier = Modifier.padding(horizontal = 4.dp)
             )
         }
 
-        // Streak & Weekly Comparison
+        // Frameless Key Metrics Strip
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(cs.primaryContainer)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Rounded.LocalFireDepartment,
-                            contentDescription = null,
-                            tint = cs.onPrimaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "連続学習",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = cs.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-                    }
-                    Text(
-                        text = "${report.streakDays}日",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = cs.onPrimaryContainer
-                    )
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(cs.surface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "今週の合計",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurfaceVariant
-                    )
-                    Text(
-                        text = formatDurationJa(report.thisWeekSec),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = cs.onSurface
-                    )
-                    val deltaText = if (report.lastWeekSec > 0L) {
-                        val diff = ((report.thisWeekSec - report.lastWeekSec) * 100 / report.lastWeekSec).toInt()
-                        if (diff >= 0) "先週比 +$diff%" else "先週比 $diff%"
-                    } else {
-                        "日平均 ${formatDurationJa(report.dailyAverageSec)}"
-                    }
-                    Text(deltaText, fontSize = 11.sp, color = cs.primary, fontWeight = FontWeight.Bold)
-                }
+                AnalyticsMetric("連続", "${report.streakDays}日", accent = true, modifier = Modifier.weight(1f))
+                AnalyticsMetric("今週", formatDurationJa(report.thisWeekSec), accent = false, modifier = Modifier.weight(1f))
+                AnalyticsMetric("日平均", formatDurationJa(report.dailyAverageSec), accent = false, modifier = Modifier.weight(1f))
+                AnalyticsMetric("ポモドーロ", "${report.totalPomodoroSets}回", accent = false, modifier = Modifier.weight(1f))
             }
         }
 
-        // Personalized Advice Card
+        // Advice micro-strips
         item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text("学習アドバイス", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                }
-                report.advices.forEach { advice ->
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    text = "アドバイス",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
+                )
+                report.advices.forEachIndexed { idx, advice ->
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(cs.surfaceContainer)
-                            .padding(14.dp)
+                            .clip(microStripShape(idx, report.advices.size))
+                            .background(cs.surface)
+                            .padding(horizontal = 18.dp, vertical = 14.dp)
                     ) {
                         Text(
                             text = advice,
@@ -171,25 +98,21 @@ fun StudyAnalyticsScreen(
             }
         }
 
-        // Subject Breakdown
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                Text("教科別の時間配分", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                if (report.subjectShares.isEmpty()) {
-                    Text("まだ記録がありません", fontSize = 13.sp, color = cs.onSurfaceVariant)
-                } else {
-                    // Stacked Horizontal Bar
+        // Subject Share (frameless)
+        if (report.subjectShares.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text("教科バランス", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(14.dp)
+                            .height(10.dp)
                             .clip(CircleShape)
                     ) {
                         report.subjectShares.forEach { share ->
@@ -214,16 +137,15 @@ fun StudyAnalyticsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(10.dp)
+                                        .size(9.dp)
                                         .clip(CircleShape)
                                         .background(share.subject.color)
                                 )
                                 Text(share.subject.name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface)
                             }
                             Text(
-                                text = "${formatDurationJa(share.totalSec)} (${(share.ratio * 100).toInt()}%)",
+                                text = "${formatDurationJa(share.totalSec)} · ${(share.ratio * 100).toInt()}%",
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
                                 color = cs.onSurfaceVariant
                             )
                         }
@@ -232,17 +154,15 @@ fun StudyAnalyticsScreen(
             }
         }
 
-        // Time-of-day Concentration
+        // Time-of-day Concentration (frameless)
         item {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(28.dp))
-                    .background(cs.surface)
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("時間帯別の学習傾向", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                Text("時間帯別の傾向", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                 report.timeSlots.forEach { slot ->
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(
@@ -250,22 +170,21 @@ fun StudyAnalyticsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = "${slot.label} (${slot.subLabel})",
+                                text = "${slot.label}（${slot.subLabel}）",
                                 fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 color = cs.onSurface
                             )
                             Text(
                                 text = formatDurationJa(slot.totalSec),
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
                                 color = cs.onSurfaceVariant
                             )
                         }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(8.dp)
+                                .height(6.dp)
                                 .clip(CircleShape)
                                 .background(cs.surfaceContainer)
                         ) {
@@ -281,36 +200,24 @@ fun StudyAnalyticsScreen(
                 }
             }
         }
+    }
+}
 
-        // Session & Pomodoro Stats
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(cs.surface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text("平均セッション", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-                    Text(formatDurationJa(report.avgSessionSec), fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface)
-                }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(cs.surface)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text("ポモドーロ完了", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-                    Text("${report.totalPomodoroSets} セット", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface)
-                }
-            }
-        }
+@Composable
+private fun AnalyticsMetric(
+    label: String,
+    value: String,
+    accent: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val cs = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, fontSize = 11.sp, color = cs.onSurfaceVariant)
+        Text(
+            text = value,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (accent) cs.primary else cs.onSurface
+        )
     }
 }

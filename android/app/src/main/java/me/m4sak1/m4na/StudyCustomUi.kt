@@ -488,6 +488,17 @@ fun MinuteSecondWheelPicker(
     }
 }
 
+fun microStripShape(index: Int, total: Int): RoundedCornerShape {
+    val outer = 24.dp
+    val inner = 6.dp
+    return when {
+        total <= 1 -> RoundedCornerShape(outer)
+        index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
+        index == total - 1 -> RoundedCornerShape(topStart = inner, topEnd = inner, bottomStart = outer, bottomEnd = outer)
+        else -> RoundedCornerShape(inner)
+    }
+}
+
 @Composable
 fun StudyBottomBar(
     currentTab: MainTab,
@@ -495,23 +506,23 @@ fun StudyBottomBar(
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val isDark = cs.background.luminance() < 0.5f
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center
     ) {
         Surface(
             shape = CircleShape,
-            color = if (isDark) cs.surfaceContainer else cs.background,
-            shadowElevation = 14.dp,
-            border = BorderStroke(1.dp, cs.onSurface.copy(alpha = if (isDark) 0.12f else 0.08f))
+            color = cs.surfaceContainerHigh.copy(alpha = 0.94f),
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, cs.onSurface.copy(alpha = 0.10f)),
+            modifier = Modifier.height(58.dp)
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -523,38 +534,29 @@ fun StudyBottomBar(
                         MainTab.Settings -> Icons.Rounded.Settings
                     }
                     val bg by animateColorAsState(
-                        targetValue = if (selected) cs.primary else Color.Transparent,
+                        targetValue = if (selected) cs.primaryContainer else Color.Transparent,
                         animationSpec = M4naMotion.snappySpring(),
                         label = "tabBg"
                     )
                     val fg by animateColorAsState(
-                        targetValue = if (selected) cs.onPrimary else cs.onSurfaceVariant,
+                        targetValue = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant,
                         animationSpec = M4naMotion.snappySpring(),
                         label = "tabFg"
                     )
-                    Row(
+                    Box(
                         modifier = Modifier
+                            .size(width = 56.dp, height = 42.dp)
                             .clip(CircleShape)
                             .background(bg)
-                            .clickable { onSelectTab(tab) }
-                            .padding(horizontal = 18.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            .clickable { onSelectTab(tab) },
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = icon,
                             contentDescription = tab.label,
                             tint = fg,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
-                        if (selected) {
-                            Text(
-                                text = tab.label,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = fg
-                            )
-                        }
                     }
                 }
             }

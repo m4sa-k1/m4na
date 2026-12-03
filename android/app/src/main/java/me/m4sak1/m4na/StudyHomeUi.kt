@@ -15,18 +15,17 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -70,62 +69,52 @@ fun StudyHomeScreen(
             .fillMaxSize()
             .background(cs.background)
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(22.dp)
     ) {
+        // Minimal Header (no extra subtitle)
+        item {
+            Text(
+                text = "m4na",
+                fontSize = 28.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onSurface,
+                modifier = Modifier.padding(horizontal = 4.dp)
+            )
+        }
+
+        // Frameless Time Summary Strip: 総勉強時間・今月・今日
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = "m4na",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = cs.onSurface
-                )
-                Text(
-                    text = "学習記録",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurfaceVariant
-                )
-            }
-        }
-
-        // Top Summary Strip: 総勉強時間・今月・今日
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SummaryStatCard(
+                FramelessStatItem(
                     label = "総勉強時間",
                     value = formatDurationJa(summary.totalSec),
-                    highlight = false,
+                    accent = false,
                     modifier = Modifier.weight(1f)
                 )
-                SummaryStatCard(
+                FramelessStatItem(
                     label = "今月",
                     value = formatDurationJa(summary.monthSec),
-                    highlight = false,
+                    accent = false,
                     modifier = Modifier.weight(1f)
                 )
-                SummaryStatCard(
+                FramelessStatItem(
                     label = "今日",
                     value = formatDurationJa(summary.todaySec),
-                    highlight = true,
+                    accent = true,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Weekly Stacked Bar Chart
+        // Frameless Weekly Stacked Bar Chart (no box, no redundant title)
         item {
-            WeeklyStudyChartCard(
+            FramelessWeeklyChart(
                 weekBars = weekBars,
                 weekOffset = vm.weekOffset,
                 selectedDate = selectedDate,
@@ -135,73 +124,65 @@ fun StudyHomeScreen(
             )
         }
 
+        // Subject List (m4mo micro-strip style, no heading, no play-button clutter)
         item {
-            Text(
-                text = "教科をタップして開始",
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, top = 4.dp)
-            )
-        }
-
-        if (vm.subjects.isEmpty()) {
-            item {
+            if (vm.subjects.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(28.dp))
+                        .clip(RoundedCornerShape(24.dp))
                         .background(cs.surface)
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "教科がありません。設定タブの「教科設定」から追加してください。",
-                        fontSize = 14.sp,
+                        text = "設定の「教科設定」から教科を追加してください",
+                        fontSize = 13.sp,
                         color = cs.onSurfaceVariant,
                         textAlign = TextAlign.Center
                     )
                 }
-            }
-        } else {
-            items(vm.subjects, key = { it.id }) { subject ->
-                SubjectActionCard(
-                    subject = subject,
-                    todaySec = summary.subjectTodaySec[subject.id] ?: 0L,
-                    totalSec = summary.subjectTotalSec[subject.id] ?: 0L,
-                    onClick = { vm.openModeSelector(subject) }
-                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    vm.subjects.forEachIndexed { idx, subject ->
+                        SubjectStripRow(
+                            subject = subject,
+                            index = idx,
+                            total = vm.subjects.size,
+                            todaySec = summary.subjectTodaySec[subject.id] ?: 0L,
+                            totalSec = summary.subjectTotalSec[subject.id] ?: 0L,
+                            onClick = { vm.openModeSelector(subject) }
+                        )
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun SummaryStatCard(
+private fun FramelessStatItem(
     label: String,
     value: String,
-    highlight: Boolean,
+    accent: Boolean,
     modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(24.dp))
-            .background(if (highlight) cs.primaryContainer else cs.surface)
-            .padding(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (highlight) cs.onPrimaryContainer.copy(alpha = 0.78f) else cs.onSurfaceVariant
+            fontWeight = FontWeight.Medium,
+            color = cs.onSurfaceVariant
         )
         Text(
             text = value,
-            fontSize = 16.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = if (highlight) cs.onPrimaryContainer else cs.onSurface,
+            color = if (accent) cs.primary else cs.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -209,7 +190,7 @@ private fun SummaryStatCard(
 }
 
 @Composable
-private fun WeeklyStudyChartCard(
+private fun FramelessWeeklyChart(
     weekBars: List<DayBarData>,
     weekOffset: Int,
     selectedDate: LocalDate?,
@@ -225,63 +206,56 @@ private fun WeeklyStudyChartCard(
     } else ""
 
     val maxSec = weekBars.maxOfOrNull { it.totalSec } ?: 0L
-    val maxHours = ceil(maxSec / 3600.0).toInt().coerceAtLeast(2).let { h ->
-        if (h % 2 == 1) h + 1 else h
+    val rawHours = ceil(maxSec / 3600.0).toInt().coerceAtLeast(2)
+    val maxHours = if (rawHours % 2 == 1) rawHours + 1 else rawHours
+    val yTicks = if (maxHours <= 2) {
+        listOf(2, 1, 0)
+    } else {
+        val step = (maxHours / 4).coerceAtLeast(1)
+        (0..4).map { maxHours - step * it }.filter { it >= 0 }.distinct()
     }
-    val stepHours = (maxHours / 4).coerceAtLeast(1)
-    val yTicks = listOf(maxHours, maxHours - stepHours, maxHours - stepHours * 2, maxHours - stepHours * 3, 0)
-        .distinct()
-        .sortedDescending()
 
     val selectedBar = weekBars.firstOrNull { it.date == selectedDate }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
-            .background(cs.surface)
-            .padding(horizontal = 16.dp, vertical = 18.dp)
             .animateContentSize(M4naMotion.expressiveSpatial()),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
-                Text(
-                    text = "週ごとの勉強時間推移",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface
-                )
-                Text(
-                    text = if (weekOffset == 0) "今週 · $rangeLabel" else rangeLabel,
-                    fontSize = 12.sp,
-                    color = cs.onSurfaceVariant
-                )
-            }
+            Text(
+                text = rangeLabel,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurfaceVariant
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onPrevWeek, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "前週", tint = cs.onSurface)
+                IconButton(onClick = onPrevWeek, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "前週", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                     onClick = onNextWeek,
                     enabled = weekOffset < 0,
-                    modifier = Modifier.size(34.dp)
+                    modifier = Modifier.size(30.dp)
                 ) {
                     Icon(
                         Icons.Rounded.ChevronRight,
                         contentDescription = "次週",
-                        tint = if (weekOffset < 0) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.3f)
+                        tint = if (weekOffset < 0) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        // Stacked Bar Chart Area
-        val chartHeight = 164.dp
+        val chartHeight = 148.dp
         val gridLineColor = cs.onSurface.copy(alpha = 0.08f)
 
         Row(
@@ -290,25 +264,23 @@ private fun WeeklyStudyChartCard(
                 .height(chartHeight),
             verticalAlignment = Alignment.Bottom
         ) {
-            // Y-axis labels
             Column(
                 modifier = Modifier
-                    .width(44.dp)
+                    .width(38.dp)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End
             ) {
                 yTicks.forEach { h ->
                     Text(
-                        text = if (h == 0) "0" else "${h}時間",
+                        text = if (h == 0) "0" else "${h}h",
                         fontSize = 10.sp,
-                        color = cs.onSurfaceVariant,
+                        color = cs.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.padding(end = 6.dp)
                     )
                 }
             }
 
-            // Bars + horizontal grid
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -339,9 +311,8 @@ private fun WeeklyStudyChartCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { onSelectDate(bar.date) }
-                                .padding(horizontal = 5.dp),
+                                .padding(horizontal = 6.dp),
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             if (bar.totalSec > 0L) {
@@ -352,9 +323,9 @@ private fun WeeklyStudyChartCard(
                                     bar.segments.forEachIndexed { idx, seg ->
                                         val segH = (seg.seconds / maxChartSec) * size.height
                                         val top = (currentBottom - segH).coerceAtLeast(0f)
-                                        val corner = if (idx == totalSegments - 1) CornerRadius(6.dp.toPx(), 6.dp.toPx()) else CornerRadius.Zero
+                                        val corner = if (idx == totalSegments - 1) CornerRadius(4.dp.toPx(), 4.dp.toPx()) else CornerRadius.Zero
                                         drawRoundRect(
-                                            color = Color(seg.colorArgb).copy(alpha = if (selectedDate == null || isSelected) 1f else 0.45f),
+                                            color = Color(seg.colorArgb).copy(alpha = if (selectedDate == null || isSelected) 1f else 0.4f),
                                             topLeft = Offset(0f, top),
                                             size = Size(barWidth, (currentBottom - top).coerceAtLeast(2f)),
                                             cornerRadius = corner
@@ -369,10 +340,9 @@ private fun WeeklyStudyChartCard(
             }
         }
 
-        // X-axis date & weekday labels
         val dayLabels = listOf("月", "火", "水", "木", "金", "土", "日")
         Row(modifier = Modifier.fillMaxWidth()) {
-            Spacer(Modifier.width(44.dp))
+            Spacer(Modifier.width(38.dp))
             Row(modifier = Modifier.weight(1f)) {
                 weekBars.forEachIndexed { idx, bar ->
                     val isToday = bar.date == LocalDate.now()
@@ -385,14 +355,13 @@ private fun WeeklyStudyChartCard(
                         Text(
                             text = "${bar.date.monthValue}/${bar.date.dayOfMonth}",
                             fontSize = 10.sp,
-                            fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = if (isToday) cs.primary else cs.onSurface
+                            fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (isToday) cs.primary else cs.onSurfaceVariant
                         )
                         Text(
                             text = dayLabels.getOrElse(idx) { "" },
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = if (isToday) cs.primary else cs.onSurfaceVariant
+                            color = if (isToday) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.7f)
                         )
                     }
                 }
@@ -405,44 +374,40 @@ private fun WeeklyStudyChartCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
-                        .background(cs.surfaceContainer)
-                        .padding(12.dp),
+                        .background(cs.surface)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "${bar.date.monthValue}月${bar.date.dayOfMonth}日 · 合計 ${formatDurationJa(bar.totalSec)}",
+                        text = "${bar.date.monthValue}/${bar.date.dayOfMonth} · ${formatDurationJa(bar.totalSec)}",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface
                     )
-                    if (bar.segments.isEmpty()) {
-                        Text("この日の記録はありません", fontSize = 12.sp, color = cs.onSurfaceVariant)
-                    } else {
-                        bar.segments.forEach { seg ->
+                    bar.segments.forEach { seg ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(seg.colorArgb))
-                                    )
-                                    Text(seg.subjectName, fontSize = 12.sp, color = cs.onSurface)
-                                }
-                                Text(
-                                    text = formatDurationJa(seg.seconds),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.onSurfaceVariant
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(seg.colorArgb))
                                 )
+                                Text(seg.subjectName, fontSize = 12.sp, color = cs.onSurface)
                             }
+                            Text(
+                                text = formatDurationJa(seg.seconds),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -452,63 +417,64 @@ private fun WeeklyStudyChartCard(
 }
 
 @Composable
-private fun SubjectActionCard(
+private fun SubjectStripRow(
     subject: Subject,
+    index: Int,
+    total: Int,
     todaySec: Long,
     totalSec: Long,
     onClick: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
+    val shape = microStripShape(index, total)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .heightIn(min = 56.dp)
+            .clip(shape)
             .background(cs.surface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.weight(1f)
         ) {
             Box(
                 modifier = Modifier
-                    .size(14.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
                     .background(subject.color)
             )
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = subject.name,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "今日 ${formatDurationJa(todaySec)} · 累計 ${formatDurationJa(totalSec)}",
-                    fontSize = 12.sp,
-                    color = cs.onSurfaceVariant
-                )
-            }
+            Text(
+                text = subject.name,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
 
-        Box(
-            modifier = Modifier
-                .size(38.dp)
-                .clip(CircleShape)
-                .background(cs.surfaceContainer),
-            contentAlignment = Alignment.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.PlayArrow,
-                contentDescription = "開始",
-                tint = cs.onSurface,
-                modifier = Modifier.size(20.dp)
+            if (todaySec > 0L) {
+                Text(
+                    text = formatDurationJa(todaySec),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary
+                )
+            }
+            Text(
+                text = formatDurationJa(totalSec),
+                fontSize = 12.sp,
+                color = cs.onSurfaceVariant
             )
         }
     }

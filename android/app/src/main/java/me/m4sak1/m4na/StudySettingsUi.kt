@@ -136,93 +136,61 @@ private fun SettingsSubPageHeader(
 @Composable
 private fun SettingsRootPage(vm: StudyViewModel) {
     val cs = MaterialTheme.colorScheme
+    val entries = listOf(
+        Triple(Icons.Rounded.Book, "教科設定", "${vm.subjects.size}件") to SettingsPage.Subjects,
+        Triple(Icons.Rounded.Timer, "ポモドーロ設定", "集中 ${formatDurationJa(vm.pomodoroConfig.focusSec.toLong())}") to SettingsPage.Pomodoro,
+        Triple(Icons.Rounded.Gradient, "背景設定", if (vm.backgroundConfig.randomEachTime) "ランダム" else vm.backgroundConfig.selectedPreset.label) to SettingsPage.Background,
+        Triple(Icons.Rounded.Palette, "テーマ・アプリアイコン", "${vm.themeMode.label} · ${vm.accent.label}") to SettingsPage.Appearance,
+        Triple(Icons.Rounded.Backup, "バックアップ・復元", "記録 ${vm.sessions.size}件") to SettingsPage.Backup
+    )
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 104.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
         Text(
             text = "設定",
-            fontSize = 26.sp,
+            fontSize = 28.sp,
             fontWeight = FontWeight.ExtraBold,
             color = cs.onSurface,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
 
-        SettingsMenuCard(
-            icon = Icons.Rounded.Book,
-            title = "教科設定",
-            subtitle = "追加・編集・削除・色分け・ホーム並び替え（${vm.subjects.size}件）",
-            onClick = { vm.openSettingsPage(SettingsPage.Subjects) }
-        )
-        SettingsMenuCard(
-            icon = Icons.Rounded.Timer,
-            title = "ポモドーロ設定",
-            subtitle = "集中 ${formatDurationJa(vm.pomodoroConfig.focusSec.toLong())} · 休憩 ${formatDurationJa(vm.pomodoroConfig.shortBreakSec.toLong())} · 状態別背景",
-            onClick = { vm.openSettingsPage(SettingsPage.Pomodoro) }
-        )
-        SettingsMenuCard(
-            icon = Icons.Rounded.Gradient,
-            title = "背景設定",
-            subtitle = if (vm.backgroundConfig.randomEachTime) "毎回ランダム選択" else vm.backgroundConfig.selectedPreset.label,
-            onClick = { vm.openSettingsPage(SettingsPage.Background) }
-        )
-        SettingsMenuCard(
-            icon = Icons.Rounded.Palette,
-            title = "テーマ・アプリアイコン",
-            subtitle = "${vm.themeMode.label} · ${vm.accent.label} · アイコン: ${vm.appIconPreset.label}",
-            onClick = { vm.openSettingsPage(SettingsPage.Appearance) }
-        )
-        SettingsMenuCard(
-            icon = Icons.Rounded.Backup,
-            title = "データのバックアップと復元",
-            subtitle = "ローカル JSON エクスポート・インポート（記録 ${vm.sessions.size}件）",
-            onClick = { vm.openSettingsPage(SettingsPage.Backup) }
-        )
-    }
-}
-
-@Composable
-private fun SettingsMenuCard(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(cs.surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(cs.surfaceContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(22.dp))
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
-                Text(subtitle, fontSize = 12.sp, color = cs.onSurfaceVariant)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            entries.forEachIndexed { idx, (meta, page) ->
+                val (icon, title, subtitle) = meta
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(microStripShape(idx, entries.size))
+                        .background(cs.surface)
+                        .clickable { vm.openSettingsPage(page) }
+                        .padding(horizontal = 18.dp, vertical = 17.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(icon, contentDescription = null, tint = cs.primary, modifier = Modifier.size(20.dp))
+                        Text(title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(subtitle, fontSize = 12.sp, color = cs.onSurfaceVariant)
+                        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                    }
+                }
             }
         }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
     }
 }
 
@@ -255,14 +223,14 @@ private fun SettingsSubjectsPage(vm: StudyViewModel) {
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             itemsIndexed(vm.subjects, key = { _, s -> s.id }) { idx, subject ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
+                        .clip(microStripShape(idx, vm.subjects.size))
                         .background(cs.surface)
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
