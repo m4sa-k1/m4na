@@ -76,17 +76,17 @@ fun StudyAnalyticsScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     CenteredAnalyticsMetric("${report.streakDays}日", "連続", accent = true, modifier = Modifier.weight(1f))
-                    CenteredAnalyticsMetric(formatDurationJa(report.thisWeekSec), "今週", accent = false, modifier = Modifier.weight(1f))
-                    CenteredAnalyticsMetric(formatDurationJa(report.dailyAverageSec), "日平均", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationCompact(report.thisWeekSec), "今週", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationCompact(report.dailyAverageSec), "日平均", accent = false, modifier = Modifier.weight(1f))
                     CenteredAnalyticsMetric("${report.totalPomodoroSets}回", "ポモドーロ", accent = false, modifier = Modifier.weight(1f))
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    CenteredAnalyticsMetric(formatDurationJa(report.totalSec), "累計", accent = false, modifier = Modifier.weight(1f))
-                    CenteredAnalyticsMetric(formatDurationJa(report.bestDaySec), "1日最高", accent = false, modifier = Modifier.weight(1f))
-                    CenteredAnalyticsMetric(formatDurationJa(report.avgSessionSec), "平均1回", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationCompact(report.totalSec), "累計", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationCompact(report.bestDaySec), "1日最高", accent = false, modifier = Modifier.weight(1f))
+                    CenteredAnalyticsMetric(formatDurationCompact(report.avgSessionSec), "平均1回", accent = false, modifier = Modifier.weight(1f))
                     CenteredAnalyticsMetric("${report.activeDaysCount}日", "学習日数", accent = false, modifier = Modifier.weight(1f))
                 }
             }

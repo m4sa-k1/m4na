@@ -96,6 +96,18 @@ object StudyAnalytics {
         )
     }
 
+    fun computeDailyTotals(
+        sessions: List<StudySession>,
+        zone: ZoneId = ZoneId.systemDefault()
+    ): Map<LocalDate, Long> {
+        val map = mutableMapOf<LocalDate, Long>()
+        for (s in sessions) {
+            val d = Instant.ofEpochMilli(s.startedAt).atZone(zone).toLocalDate()
+            map[d] = (map[d] ?: 0L) + s.durationSec
+        }
+        return map
+    }
+
     fun computeWeekBars(
         weekOffset: Int,
         subjects: List<Subject>,

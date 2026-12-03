@@ -210,3 +210,17 @@ fun formatDurationJa(totalSec: Long): String {
         else -> "0分"
     }
 }
+
+fun formatDurationCompact(totalSec: Long): String {
+    val s = totalSec.coerceAtLeast(0L)
+    val h = s / 3600
+    val m = (s % 3600) / 60
+    return when {
+        h >= 100 -> "${h}h"
+        h > 0 && m > 0 -> String.format("%dh%02dm", h, m)
+        h > 0 -> "${h}h"
+        m > 0 -> "${m}m"
+        s > 0 -> "${s}s"
+        else -> "0m"
+    }
+}
