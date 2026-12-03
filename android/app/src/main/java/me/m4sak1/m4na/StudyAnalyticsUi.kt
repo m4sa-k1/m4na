@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,25 +18,44 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import java.util.Locale
 
 @Composable
 fun StudyAnalyticsScreen(
@@ -43,6 +65,9 @@ fun StudyAnalyticsScreen(
     val cs = MaterialTheme.colorScheme
     val report = remember(vm.subjects, vm.sessions) {
         StudyAnalytics.buildReport(vm.subjects, vm.sessions)
+    }
+    val dailyTotals = remember(vm.sessions) {
+        StudyAnalytics.computeDailyTotals(vm.sessions)
     }
     val chartReveal = remember(report) { Animatable(0f) }
     LaunchedEffect(report) {
@@ -97,6 +122,14 @@ fun StudyAnalyticsScreen(
             ConcentrationHeatmap(
                 grid = report.heatmapGrid,
                 maxSec = report.maxHeatmapSec,
+                reveal = chartReveal.value
+            )
+        }
+
+        // Yearly Calendar Heatmap (Jan 1 - Dec 31 of selected year)
+        item {
+            YearlyContributionCard(
+                dailyTotals = dailyTotals,
                 reveal = chartReveal.value
             )
         }
@@ -383,6 +416,238 @@ private fun ConcentrationHeatmap(
             }
             Spacer(Modifier.width(8.dp))
             Text("多い", fontSize = 10.sp, color = cs.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun YearlyContributionCard(
+    dailyTotals: Map<LocalDate, Long>,
+    reveal: Float
+) {
+    val cs = MaterialTheme.colorScheme
+    val today = remember { LocalDate.now() }
+    var selectedYear by remember { mutableIntStateOf(today.year) }
+    var tappedDate by remember(selectedYear) {
+        mutableStateOf(if (selectedYear == today.year) today else LocalDate.of(selectedYear, 1, 1))
+    }
+
+    val jan1 = remember(selectedYear) { LocalDate.of(selectedYear, 1, 1) }
+    val dec31 = remember(selectedYear) { LocalDate.of(selectedYear, 12, 31) }
+    val startMonday = remember(jan1) { jan1.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
+    val endSunday = remember(dec31) { dec31.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)) }
+    val weeksCount = remember(startMonday, endSunday) {
+        ((java.time.temporal.ChronoUnit.DAYS.between(startMonday, endSunday) / 7) + 1).toInt()
+    }
+
+    val maxDaySec = remember(dailyTotals, selectedYear) {
+        dailyTotals.entries
+            .filter { it.key.year == selectedYear }
+            .maxOfOrNull { it.value } ?: 0L
+    }
+
+    val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy/M/d (E)", Locale.JAPANESE) }
+    val levelAlphas = listOf(0f, 0.28f, 0.50f, 0.74f, 1.0f)
+
+    val cellSize = 13.dp
+    val cellGap = 3.dp
+    val colStep = cellSize + cellGap
+    val totalGridWidth = colStep * weeksCount - cellGap
+
+    val scrollState = rememberScrollState()
+    var scrolledForYear by remember(selectedYear) { mutableStateOf(false) }
+    LaunchedEffect(selectedYear, scrollState.maxValue) {
+        if (!scrolledForYear && scrollState.maxValue > 0) {
+            if (selectedYear == today.year) {
+                val todayWeekIdx = (java.time.temporal.ChronoUnit.DAYS.between(startMonday, today) / 7).toInt()
+                val ratio = (todayWeekIdx.toFloat() / weeksCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                scrollState.scrollTo((scrollState.maxValue * ratio).toInt())
+            } else {
+                scrollState.scrollTo(0)
+            }
+            scrolledForYear = true
+        }
+    }
+
+    val labelStyle = remember {
+        TextStyle(
+            fontFamily = LineSeedJp,
+            fontSize = 10.sp,
+            lineHeight = 12.sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false)
+        )
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(cs.surface)
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        // Top header: tapped date + studied time on left, year switcher on right
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                val activeSec = dailyTotals[tappedDate] ?: 0L
+                Text(
+                    text = tappedDate.format(dateFormatter),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurfaceVariant
+                )
+                Text(
+                    text = formatDurationJa(activeSec),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (activeSec > 0L) cs.primary else cs.onSurface
+                )
+            }
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { selectedYear -= 1 }, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.ChevronLeft, contentDescription = "前年", tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+                Text(
+                    text = "${selectedYear}年",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface
+                )
+                IconButton(
+                    onClick = { selectedYear += 1 },
+                    enabled = selectedYear < today.year,
+                    modifier = Modifier.size(30.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = "次年",
+                        tint = if (selectedYear < today.year) cs.onSurfaceVariant else cs.onSurfaceVariant.copy(alpha = 0.25f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+
+        // Fixed weekday labels + uniform gapless horizontally scrollable year grid
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Top
+        ) {
+            Column(
+                modifier = Modifier.padding(end = 6.dp, top = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(cellGap)
+            ) {
+                listOf("月", "", "水", "", "金", "", "日").forEach { lbl ->
+                    Box(
+                        modifier = Modifier.height(cellSize),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = lbl,
+                            style = labelStyle,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.75f)
+                        )
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(scrollState)
+            ) {
+                // Separate month labels row so cells never get pushed apart
+                Box(
+                    modifier = Modifier
+                        .width(totalGridWidth)
+                        .height(18.dp)
+                ) {
+                    for (m in 1..12) {
+                        val firstOfMonth = LocalDate.of(selectedYear, m, 1)
+                        val weekIdx = (java.time.temporal.ChronoUnit.DAYS.between(startMonday, firstOfMonth) / 7).toInt()
+                        Text(
+                            text = "${m}月",
+                            style = labelStyle,
+                            color = cs.onSurfaceVariant.copy(alpha = 0.75f),
+                            modifier = Modifier.offset(x = colStep * weekIdx)
+                        )
+                    }
+                }
+
+                // Uniform gapless 7 x N grid
+                Row(horizontalArrangement = Arrangement.spacedBy(cellGap)) {
+                    for (w in 0 until weeksCount) {
+                        val weekMonday = startMonday.plusWeeks(w.toLong())
+                        Column(verticalArrangement = Arrangement.spacedBy(cellGap)) {
+                            for (d in 0..6) {
+                                val cellDate = weekMonday.plusDays(d.toLong())
+                                val inYear = cellDate.year == selectedYear
+                                val sec = if (inYear) (dailyTotals[cellDate] ?: 0L) else 0L
+                                val level = when {
+                                    !inYear || sec <= 0L || maxDaySec <= 0L -> 0
+                                    else -> {
+                                        val r = sec.toFloat() / maxDaySec.toFloat()
+                                        when {
+                                            r < 0.25f -> 1
+                                            r < 0.50f -> 2
+                                            r < 0.75f -> 3
+                                            else -> 4
+                                        }
+                                    }
+                                }
+                                val bg = when {
+                                    !inYear -> Color.Transparent
+                                    level == 0 -> cs.surfaceContainer
+                                    else -> cs.primary.copy(alpha = levelAlphas[level] * reveal)
+                                }
+                                val isSelected = inYear && cellDate == tappedDate
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(cellSize)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(bg)
+                                        .then(
+                                            if (isSelected) Modifier.border(1.5.dp, cs.onSurface, RoundedCornerShape(3.dp))
+                                            else Modifier
+                                        )
+                                        .then(
+                                            if (inYear) Modifier.clickable { tappedDate = cellDate }
+                                            else Modifier
+                                        )
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Legend
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("少ない", style = labelStyle, color = cs.onSurfaceVariant)
+            Spacer(Modifier.width(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                levelAlphas.forEachIndexed { idx, a ->
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(if (idx == 0) cs.surfaceContainer else cs.primary.copy(alpha = a))
+                    )
+                }
+            }
+            Spacer(Modifier.width(6.dp))
+            Text("多い", style = labelStyle, color = cs.onSurfaceVariant)
         }
     }
 }

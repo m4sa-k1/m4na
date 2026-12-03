@@ -7,15 +7,12 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,9 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,11 +51,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import java.time.DayOfWeek
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
-import java.util.Locale
 import kotlin.math.ceil
 
 @Composable
@@ -87,9 +78,6 @@ fun StudyHomeScreen(
             val sec = bySubject[s.id] ?: 0L
             if (sec > 0L) SubjectShare(s, sec, sec.toFloat() / total.toFloat()) else null
         }.sortedByDescending { it.totalSec }
-    }
-    val dailyTotals = remember(vm.sessions) {
-        StudyAnalytics.computeDailyTotals(vm.sessions)
     }
     var selectedDate by remember(vm.weekOffset) { mutableStateOf<LocalDate?>(null) }
 
@@ -162,11 +150,6 @@ fun StudyHomeScreen(
                     WeeklyDonutBreakdown(shares = weekShares)
                 }
             }
-        }
-
-        // Yearly GitHub-style Contribution Heatmap Card
-        item {
-            YearlyContributionCard(dailyTotals = dailyTotals)
         }
 
         // Subject List (m4mo micro-strips)
@@ -523,176 +506,6 @@ private fun WeeklyDonutBreakdown(shares: List<SubjectShare>) {
                     )
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun YearlyContributionCard(dailyTotals: Map<LocalDate, Long>) {
-    val cs = MaterialTheme.colorScheme
-    val today = remember { LocalDate.now() }
-    val endMonday = remember(today) { today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)) }
-    val weeksCount = 53
-    val startMonday = remember(endMonday) { endMonday.minusWeeks((weeksCount - 1).toLong()) }
-    val maxDaySec = remember(dailyTotals, startMonday) {
-        var m = 0L
-        for ((d, sec) in dailyTotals) {
-            if (!d.isBefore(startMonday) && !d.isAfter(today) && sec > m) m = sec
-        }
-        m
-    }
-    var tappedDate by remember { mutableStateOf<LocalDate?>(today) }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("yyyy/M/d (E)", Locale.JAPANESE) }
-    val levelAlphas = listOf(0f, 0.28f, 0.50f, 0.74f, 1.0f)
-
-    val reveal = remember(dailyTotals) { Animatable(0f) }
-    LaunchedEffect(dailyTotals) {
-        reveal.snapTo(0f)
-        reveal.animateTo(1f, tween(480, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
-    }
-
-    val scrollState = rememberScrollState()
-    LaunchedEffect(Unit) {
-        scrollState.scrollTo(scrollState.maxValue)
-    }
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(cs.surface)
-            .padding(horizontal = 14.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        // Top live summary for tapped day
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val activeDate = tappedDate ?: today
-            val activeSec = dailyTotals[activeDate] ?: 0L
-            Text(
-                text = if (activeDate == today) "今日 (${activeDate.monthValue}/${activeDate.dayOfMonth})" else activeDate.format(dateFormatter),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = cs.onSurfaceVariant
-            )
-            Text(
-                text = formatDurationJa(activeSec),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (activeSec > 0L) cs.primary else cs.onSurfaceVariant
-            )
-        }
-
-        // Fixed weekday labels + horizontally scrollable 53-week grid
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Column(
-                modifier = Modifier.padding(end = 6.dp, top = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                listOf("月", "", "水", "", "金", "", "日").forEach { lbl ->
-                    Box(
-                        modifier = Modifier.height(12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(lbl, fontSize = 9.sp, color = cs.onSurfaceVariant.copy(alpha = 0.7f))
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .horizontalScroll(scrollState),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                for (w in 0 until weeksCount) {
-                    val weekMonday = startMonday.plusWeeks(w.toLong())
-                    val prevWeekMonday = weekMonday.minusWeeks(1)
-                    val showMonth = w == 0 || weekMonday.monthValue != prevWeekMonday.monthValue
-
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Box(modifier = Modifier.height(13.dp)) {
-                            if (showMonth) {
-                                Text(
-                                    text = "${weekMonday.monthValue}月",
-                                    fontSize = 9.sp,
-                                    color = cs.onSurfaceVariant.copy(alpha = 0.7f),
-                                    maxLines = 1
-                                )
-                            }
-                        }
-
-                        for (d in 0..6) {
-                            val cellDate = weekMonday.plusDays(d.toLong())
-                            val isFuture = cellDate.isAfter(today)
-                            val sec = if (isFuture) 0L else (dailyTotals[cellDate] ?: 0L)
-                            val level = when {
-                                isFuture || sec <= 0L || maxDaySec <= 0L -> 0
-                                else -> {
-                                    val r = sec.toFloat() / maxDaySec.toFloat()
-                                    when {
-                                        r < 0.25f -> 1
-                                        r < 0.50f -> 2
-                                        r < 0.75f -> 3
-                                        else -> 4
-                                    }
-                                }
-                            }
-                            val bg = when {
-                                isFuture -> Color.Transparent
-                                level == 0 -> cs.surfaceContainer
-                                else -> cs.primary.copy(alpha = levelAlphas[level] * reveal.value)
-                            }
-                            val isSelected = cellDate == tappedDate && !isFuture
-
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .background(bg)
-                                    .then(
-                                        if (isSelected) Modifier.border(1.5.dp, cs.onSurface, RoundedCornerShape(3.dp))
-                                        else Modifier
-                                    )
-                                    .then(
-                                        if (!isFuture) Modifier.clickable { tappedDate = cellDate }
-                                        else Modifier
-                                    )
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Legend
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("少ない", fontSize = 9.sp, color = cs.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                levelAlphas.forEachIndexed { idx, a ->
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(if (idx == 0) cs.surfaceContainer else cs.primary.copy(alpha = a))
-                    )
-                }
-            }
-            Spacer(Modifier.width(6.dp))
-            Text("多い", fontSize = 9.sp, color = cs.onSurfaceVariant)
         }
     }
 }
