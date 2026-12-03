@@ -29,6 +29,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -144,13 +147,17 @@ private fun M4naRoot(vm: StudyViewModel) {
             )
         }
 
-        // Mode Selection Overlay (Clock Loader 20 / Timer 3 Alt 1)
+        // Mode Selection Overlay (preserve last subject during exit animation)
+        var lastPendingSubject by remember { mutableStateOf<Subject?>(null) }
+        if (vm.pendingSubjectForModeSelect != null) {
+            lastPendingSubject = vm.pendingSubjectForModeSelect
+        }
         AnimatedVisibility(
             visible = vm.pendingSubjectForModeSelect != null && !timer.active,
             enter = fadeIn(tween(200, easing = navEase)) + scaleIn(tween(220, easing = navEase), initialScale = 0.96f),
-            exit = fadeOut(tween(150, easing = navEase)) + scaleOut(tween(180, easing = navEase), targetScale = 0.96f)
+            exit = fadeOut(tween(180, easing = navEase)) + scaleOut(tween(200, easing = navEase), targetScale = 0.96f)
         ) {
-            vm.pendingSubjectForModeSelect?.let { subject ->
+            lastPendingSubject?.let { subject ->
                 StudyModeSelectorOverlay(
                     subject = subject,
                     backgroundPreset = vm.sessionBackgroundPreset,

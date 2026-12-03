@@ -8,15 +8,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -25,16 +22,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,27 +41,20 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -76,9 +66,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
-import kotlin.math.abs
 
 fun configureSolidDialogWindow(view: View, dimAmount: Float = 0.42f) {
     runCatching {
@@ -371,108 +358,66 @@ fun StudySwitch(
 }
 
 /**
- * Custom infinite vertical scroll wheel picker (drum roll).
- * Wraps seamlessly around [0 .. maxValue].
+ * Simple, immediate duration stepper control (replaces wheel picker).
  */
 @Composable
-fun InfiniteWheelPicker(
-    value: Int,
-    maxValue: Int,
-    unitLabel: String,
-    onValueChange: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    itemHeightDp: Dp = 42.dp
+fun StudyDurationStepper(
+    totalSeconds: Int,
+    maxMinutes: Int = 90,
+    onSecondsChanged: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
-    val count = maxValue + 1
-    val visibleItems = 3
-    val middleOffset = (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % count)
-    val initialIndex = middleOffset + value.coerceIn(0, maxValue)
+    val clamped = totalSeconds.coerceIn(10, maxMinutes * 60 + 59)
+    val mins = clamped / 60
+    val secs = clamped % 60
 
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex - 1)
-    val snapFling = rememberSnapFlingBehavior(lazyListState = listState)
-
-    val centerItemIndex by remember {
-        derivedStateOf {
-            val info = listState.layoutInfo
-            val visible = info.visibleItemsInfo
-            if (visible.isEmpty()) {
-                listState.firstVisibleItemIndex + 1
-            } else {
-                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
-                visible.minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }?.index
-                    ?: (listState.firstVisibleItemIndex + 1)
-            }
-        }
-    }
-
-    LaunchedEffect(centerItemIndex) {
-        val mod = ((centerItemIndex % count) + count) % count
-        if (mod != value && listState.isScrollInProgress) {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        }
-    }
-
-    LaunchedEffect(listState) {
-        snapshotFlow { listState.isScrollInProgress }
-            .distinctUntilChanged()
-            .filter { !it }
-            .collect {
-                val mod = ((centerItemIndex % count) + count) % count
-                if (mod != value) {
-                    onValueChange(mod)
-                }
-            }
-    }
-
-    Box(
-        modifier = modifier.height(itemHeightDp * visibleItems),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        LazyColumn(
-            state = listState,
-            flingBehavior = snapFling,
-            modifier = Modifier.fillMaxSize(),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Text(
+            text = String.format("%02d:%02d", mins, secs),
+            style = TextStyle(
+                fontFamily = LineSeedJp,
+                fontSize = 36.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = cs.onSurface,
+                fontFeatureSettings = "tnum"
+            )
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(Int.MAX_VALUE) { index ->
-                val num = ((index % count) + count) % count
-                val distance = abs(index - centerItemIndex)
-                val alpha = when (distance) {
-                    0 -> 1f
-                    1 -> 0.36f
-                    else -> 0.14f
-                }
+            listOf(
+                "-5分" to -300,
+                "-1分" to -60,
+                "-10秒" to -10,
+                "+10秒" to 10,
+                "+1分" to 60,
+                "+5分" to 300
+            ).forEach { (label, delta) ->
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .height(itemHeightDp)
-                        .alpha(alpha),
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cs.surfaceContainer)
+                        .clickable {
+                            onSecondsChanged((clamped + delta).coerceIn(10, maxMinutes * 60 + 59))
+                        }
+                        .padding(vertical = 9.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = String.format("%02d", num),
-                            fontSize = if (distance == 0) 24.sp else 17.sp,
-                            fontWeight = if (distance == 0) FontWeight.ExtraBold else FontWeight.Medium,
-                            color = if (distance == 0) cs.onSurface else cs.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-                        if (distance == 0) {
-                            Spacer(Modifier.width(3.dp))
-                            Text(
-                                text = unitLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 3.dp)
-                            )
-                        }
-                    }
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = cs.onSurface,
+                        maxLines = 1
+                    )
                 }
             }
         }
@@ -480,63 +425,52 @@ fun InfiniteWheelPicker(
 }
 
 @Composable
-fun MinuteSecondWheelPicker(
-    totalSeconds: Int,
-    maxMinutes: Int = 90,
-    onSecondsChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    itemHeightDp: Dp = 42.dp
+fun CompactNumberStepper(
+    value: Int,
+    minValue: Int,
+    maxValue: Int,
+    unit: String,
+    onValueChange: (Int) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val cs = MaterialTheme.colorScheme
-    val minutes = (totalSeconds / 60).coerceIn(0, maxMinutes)
-    val seconds = (totalSeconds % 60).coerceIn(0, 59)
-
-    Box(
-        modifier = modifier.fillMaxWidth(),
-        contentAlignment = Alignment.Center
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(cs.surfaceContainer)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Single unified selection band across both wheels (no twin AI capsules)
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(itemHeightDp + 2.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(cs.surfaceContainer)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable {
+                    val next = if (value <= minValue) maxValue else value - 1
+                    onValueChange(next)
+                },
+            contentAlignment = Alignment.Center
         ) {
-            InfiniteWheelPicker(
-                value = minutes,
-                maxValue = maxMinutes,
-                unitLabel = "分",
-                onValueChange = { newMin ->
-                    val next = (newMin * 60 + seconds).coerceAtLeast(10)
-                    onSecondsChanged(next)
+            Icon(Icons.Rounded.Remove, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
+        }
+        Text(
+            text = String.format("%02d%s", value, unit),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = cs.onSurface
+        )
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .clickable {
+                    val next = if (value >= maxValue) minValue else value + 1
+                    onValueChange(next)
                 },
-                itemHeightDp = itemHeightDp,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = ":",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = cs.onSurfaceVariant
-            )
-            InfiniteWheelPicker(
-                value = seconds,
-                maxValue = 59,
-                unitLabel = "秒",
-                onValueChange = { newSec ->
-                    val next = (minutes * 60 + newSec).coerceAtLeast(10)
-                    onSecondsChanged(next)
-                },
-                itemHeightDp = itemHeightDp,
-                modifier = Modifier.weight(1f)
-            )
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(16.dp))
         }
     }
 }

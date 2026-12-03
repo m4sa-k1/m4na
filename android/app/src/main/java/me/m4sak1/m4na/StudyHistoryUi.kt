@@ -1,7 +1,18 @@
 package me.m4sak1.m4na
 
+import android.os.Build
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,9 +20,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -26,7 +39,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -37,34 +51,55 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private data class HistoryDayGroup(
     val date: LocalDate,
     val label: String,
     val items: List<StudySession>
 )
+
+private fun applySwipeRubberBand(raw: Float, threshold: Float, maxExtra: Float): Float {
+    val a = abs(raw)
+    if (a <= threshold) return raw
+    val over = a - threshold
+    val damped = threshold + maxExtra * (1f - 1f / (1f + over / (maxExtra * 1.4f)))
+    return if (raw >= 0f) damped else -damped
+}
 
 @Composable
 fun StudyHistoryScreen(
@@ -96,7 +131,6 @@ fun StudyHistoryScreen(
 
     var editingSession by remember { mutableStateOf<StudySession?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
-    var deletingSession by remember { mutableStateOf<StudySession?>(null) }
 
     LazyColumn(
         modifier = modifier
@@ -168,55 +202,22 @@ fun StudyHistoryScreen(
                             modifier = Modifier.padding(start = 6.dp, bottom = 6.dp)
                         )
                         group.items.forEachIndexed { idx, session ->
-                            val subj = subjectMap[session.subjectId]
-                            val startTimeText = Instant.ofEpochMilli(session.startedAt)
-                                .atZone(zone)
-                                .toLocalTime()
-                                .format(timeFormatter)
+                            key(session.id) {
+                                val subj = subjectMap[session.subjectId]
+                                val startTimeText = Instant.ofEpochMilli(session.startedAt)
+                                    .atZone(zone)
+                                    .toLocalTime()
+                                    .format(timeFormatter)
 
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(microStripShape(idx, group.items.size))
-                                    .background(cs.surface)
-                                    .clickable { editingSession = session }
-                                    .padding(horizontal = 18.dp, vertical = 15.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(10.dp)
-                                            .clip(CircleShape)
-                                            .background(subj?.color ?: Color(0xFF8E8E96))
-                                    )
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            text = subj?.name ?: "削除済み教科",
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = cs.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "$startTimeText · ${session.mode.label}",
-                                            fontSize = 11.sp,
-                                            color = cs.onSurfaceVariant
-                                        )
-                                    }
-                                }
-
-                                Text(
-                                    text = formatDurationJa(session.durationSec),
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = cs.primary
+                                SwipeableHistoryStrip(
+                                    session = session,
+                                    subjectName = subj?.name ?: "削除済み教科",
+                                    subjectColor = subj?.color ?: Color(0xFF8E8E96),
+                                    startTimeText = startTimeText,
+                                    index = idx,
+                                    total = group.items.size,
+                                    onEdit = { editingSession = session },
+                                    onDelete = { vm.deleteSession(session.id) }
                                 )
                             }
                         }
@@ -234,7 +235,6 @@ fun StudyHistoryScreen(
                 vm.upsertSession(null, subjectId, mode, startedAt, durationSec)
                 showAddDialog = false
             },
-            onDelete = null,
             onDismiss = { showAddDialog = false }
         )
     }
@@ -247,26 +247,235 @@ fun StudyHistoryScreen(
                 vm.upsertSession(target.id, subjectId, mode, startedAt, durationSec, target.pomodoroSets)
                 editingSession = null
             },
-            onDelete = {
-                editingSession = null
-                deletingSession = target
-            },
             onDismiss = { editingSession = null }
         )
     }
+}
 
-    StudyConfirmDialog(
-        visible = deletingSession != null,
-        title = "履歴を削除",
-        message = "この学習記録を削除しますか？",
-        confirmLabel = "削除",
-        isDanger = true,
-        onConfirm = {
-            deletingSession?.let { vm.deleteSession(it.id) }
-            deletingSession = null
-        },
-        onDismiss = { deletingSession = null }
-    )
+@Composable
+private fun SwipeableHistoryStrip(
+    session: StudySession,
+    subjectName: String,
+    subjectColor: Color,
+    startTimeText: String,
+    index: Int,
+    total: Int,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val cs = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val isDark = cs.background.luminance() < 0.5f
+
+    val offsetX = remember(session.id) { Animatable(0f) }
+    val iconPopScale = remember(session.id) { Animatable(1f) }
+    var dismissed by remember(session.id) { mutableStateOf(false) }
+    var containerWidthPx by remember(session.id) { mutableFloatStateOf(0f) }
+    var armedDir by remember(session.id) { mutableIntStateOf(0) }
+
+    val thresholdPx = with(density) { 80.dp.toPx() }
+    val maxRightExtraPx = with(density) { 48.dp.toPx() }
+    val maxLeftExtraPx = with(density) { 88.dp.toPx() }
+
+    AnimatedVisibility(
+        visible = !dismissed,
+        exit = shrinkVertically(
+            animationSpec = M4naMotion.expressiveSpring(),
+            shrinkTowards = Alignment.Top
+        ) + fadeOut(M4naMotion.effectsTween(150))
+    ) {
+        Box(
+            modifier = Modifier
+                .onSizeChanged { containerWidthPx = it.width.toFloat() }
+                .clip(microStripShape(index, total))
+                .pointerInput(session.id) {
+                    var rawDrag = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            rawDrag = offsetX.value
+                            armedDir = when {
+                                rawDrag <= -thresholdPx -> -1
+                                rawDrag >= thresholdPx -> 1
+                                else -> 0
+                            }
+                        },
+                        onHorizontalDrag = { change, dragAmount ->
+                            change.consume()
+                            rawDrag += dragAmount
+                            val extra = if (rawDrag >= 0f) maxRightExtraPx else maxLeftExtraPx
+                            val damped = applySwipeRubberBand(rawDrag, thresholdPx, extra)
+                            scope.launch { offsetX.snapTo(damped) }
+
+                            val nextArmed = when {
+                                damped <= -thresholdPx -> -1
+                                damped >= thresholdPx -> 1
+                                else -> 0
+                            }
+                            if (nextArmed != armedDir) {
+                                if (nextArmed != 0) {
+                                    val feedback = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                        HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE
+                                    } else {
+                                        HapticFeedbackConstants.CLOCK_TICK
+                                    }
+                                    view.performHapticFeedback(feedback)
+                                    scope.launch {
+                                        iconPopScale.snapTo(0.84f)
+                                        iconPopScale.animateTo(
+                                            1.24f,
+                                            spring(dampingRatio = 0.52f, stiffness = 900f)
+                                        )
+                                        iconPopScale.animateTo(1.06f, M4naMotion.snappySpring())
+                                    }
+                                } else {
+                                    scope.launch { iconPopScale.animateTo(1f, M4naMotion.snappySpring()) }
+                                }
+                                armedDir = nextArmed
+                            }
+                        },
+                        onDragCancel = {
+                            armedDir = 0
+                            scope.launch { offsetX.animateTo(0f, M4naMotion.expressiveSpatial()) }
+                            scope.launch { iconPopScale.animateTo(1f, M4naMotion.snappySpring()) }
+                        },
+                        onDragEnd = {
+                            val finalArmed = when {
+                                offsetX.value <= -thresholdPx -> -1
+                                offsetX.value >= thresholdPx -> 1
+                                else -> 0
+                            }
+                            armedDir = 0
+                            when (finalArmed) {
+                                -1 -> {
+                                    scope.launch {
+                                        val targetX = -(containerWidthPx.coerceAtLeast(thresholdPx * 4f))
+                                        offsetX.animateTo(targetX, tween(200, easing = FastOutSlowInEasing))
+                                        dismissed = true
+                                        delay(160L)
+                                        onDelete()
+                                    }
+                                }
+                                1 -> {
+                                    onEdit()
+                                    scope.launch { offsetX.animateTo(0f, M4naMotion.expressiveSpatial()) }
+                                    scope.launch { iconPopScale.animateTo(1f, M4naMotion.snappySpring()) }
+                                }
+                                else -> {
+                                    scope.launch { offsetX.animateTo(0f, M4naMotion.expressiveSpatial()) }
+                                    scope.launch { iconPopScale.animateTo(1f, M4naMotion.snappySpring()) }
+                                }
+                            }
+                        }
+                    )
+                }
+        ) {
+            val curOffset = offsetX.value
+            if (abs(curOffset) > 0.5f) {
+                val isRight = curOffset > 0f
+                val revealedPx = abs(curOffset)
+                val progress = (revealedPx / thresholdPx).coerceIn(0f, 1f)
+                val isArmed = revealedPx >= thresholdPx
+
+                val (targetBg, targetTint, revealIcon) = if (!isRight) {
+                    Triple(
+                        if (isArmed) (if (isDark) Color(0xFFE53935) else cs.error)
+                        else (if (isDark) Color(0xFF32181A) else Color(0xFFFEE2E2)),
+                        if (isArmed) Color.White else if (isDark) Color(0xFFFF8A80) else cs.error,
+                        Icons.Rounded.Delete
+                    )
+                } else {
+                    Triple(
+                        if (isArmed) cs.primary else cs.primaryContainer,
+                        if (isArmed) cs.onPrimary else cs.onPrimaryContainer,
+                        Icons.Rounded.Edit
+                    )
+                }
+
+                val revealBg by animateColorAsState(targetBg, M4naMotion.effectsTween(130), label = "histSwipeBg")
+                val revealTint by animateColorAsState(targetTint, M4naMotion.effectsTween(130), label = "histSwipeTint")
+                val revealedDp = with(density) { revealedPx.toDp() }.coerceAtMost(136.dp)
+
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(revealBg)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(if (isRight) Alignment.CenterStart else Alignment.CenterEnd)
+                            .width(revealedDp)
+                            .fillMaxHeight(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = revealIcon,
+                            contentDescription = null,
+                            tint = revealTint,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .graphicsLayer {
+                                    val base = 0.65f + 0.35f * progress
+                                    val s = base * iconPopScale.value
+                                    scaleX = s
+                                    scaleY = s
+                                    alpha = ((progress - 0.10f) / 0.42f).coerceIn(0f, 1f)
+                                }
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .offset { IntOffset(curOffset.roundToInt(), 0) }
+                    .fillMaxWidth()
+                    .background(cs.surface)
+                    .clickable {
+                        if (abs(offsetX.value) < 2f) onEdit()
+                    }
+                    .padding(horizontal = 18.dp, vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(subjectColor)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = subjectName,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "$startTimeText · ${session.mode.label}",
+                            fontSize = 11.sp,
+                            color = cs.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Text(
+                    text = formatDurationJa(session.durationSec),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.primary
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -274,7 +483,6 @@ private fun SessionEditDialog(
     subjects: List<Subject>,
     initialSession: StudySession?,
     onSave: (subjectId: String, mode: StudyMode, startedAt: Long, durationSec: Long) -> Unit,
-    onDelete: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
     val cs = MaterialTheme.colorScheme
@@ -322,60 +530,46 @@ private fun SessionEditDialog(
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (initialSession == null) "履歴を追加" else "履歴を編集",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = cs.onSurface
-                    )
-                    if (onDelete != null) {
-                        IconButton(onClick = onDelete, modifier = Modifier.size(34.dp)) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "削除", tint = cs.error)
-                        }
-                    }
-                }
+                Text(
+                    text = if (initialSession == null) "履歴を追加" else "履歴を編集",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = cs.onSurface
+                )
 
                 // Subject Selector
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("教科", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        subjects.forEach { subj ->
-                            val active = subj.id == selectedSubjectId
-                            Row(
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    subjects.forEach { subj ->
+                        val active = subj.id == selectedSubjectId
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (active) cs.primary else cs.surfaceContainer)
+                                .clickable { selectedSubjectId = subj.id }
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
                                 modifier = Modifier
+                                    .size(8.dp)
                                     .clip(CircleShape)
-                                    .background(if (active) cs.primary else cs.surfaceContainer)
-                                    .clickable { selectedSubjectId = subj.id }
-                                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(if (active) cs.onPrimary else subj.color)
-                                )
-                                Text(
-                                    text = subj.name,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (active) cs.onPrimary else cs.onSurface
-                                )
-                            }
+                                    .background(if (active) cs.onPrimary else subj.color)
+                            )
+                            Text(
+                                text = subj.name,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) cs.onPrimary else cs.onSurface
+                            )
                         }
                     }
                 }
@@ -390,7 +584,7 @@ private fun SessionEditDialog(
                                 .clip(CircleShape)
                                 .background(if (active) cs.primary else cs.surfaceContainer)
                                 .clickable { selectedMode = mode }
-                                .padding(vertical = 9.dp),
+                                .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -407,24 +601,25 @@ private fun SessionEditDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(14.dp))
                         .background(cs.surfaceContainer)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { selectedDate = selectedDate.minusDays(1) }) {
+                    IconButton(onClick = { selectedDate = selectedDate.minusDays(1) }, modifier = Modifier.size(34.dp)) {
                         Icon(Icons.Rounded.ChevronLeft, contentDescription = "前日", tint = cs.onSurface)
                     }
                     Text(
                         text = selectedDate.format(dateFormatter),
-                        fontSize = 14.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface
                     )
                     IconButton(
                         onClick = { selectedDate = selectedDate.plusDays(1) },
-                        enabled = selectedDate.isBefore(LocalDate.now(zone))
+                        enabled = selectedDate.isBefore(LocalDate.now(zone)),
+                        modifier = Modifier.size(34.dp)
                     ) {
                         Icon(
                             Icons.Rounded.ChevronRight,
@@ -434,55 +629,37 @@ private fun SessionEditDialog(
                     }
                 }
 
-                // Start Time (compact 32.dp wheel)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("開始時刻", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-                    Box(
-                        modifier = Modifier.fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(cs.surfaceContainer)
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            InfiniteWheelPicker(
-                                value = startHour,
-                                maxValue = 23,
-                                unitLabel = "時",
-                                onValueChange = { startHour = it },
-                                itemHeightDp = 32.dp,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(":", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-                            InfiniteWheelPicker(
-                                value = startMinute,
-                                maxValue = 59,
-                                unitLabel = "分",
-                                onValueChange = { startMinute = it },
-                                itemHeightDp = 32.dp,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-
-                // Duration Wheel Picker (compact 32.dp wheel)
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("勉強時間", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
-                    MinuteSecondWheelPicker(
-                        totalSeconds = durationSec,
-                        maxMinutes = 300,
-                        itemHeightDp = 32.dp,
-                        onSecondsChanged = { durationSec = it }
+                // Compact Start Time Stepper
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CompactNumberStepper(
+                        value = startHour,
+                        minValue = 0,
+                        maxValue = 23,
+                        unit = "時",
+                        onValueChange = { startHour = it },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(":", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+                    CompactNumberStepper(
+                        value = startMinute,
+                        minValue = 0,
+                        maxValue = 59,
+                        unit = "分",
+                        onValueChange = { startMinute = it },
+                        modifier = Modifier.weight(1f)
                     )
                 }
+
+                // Simple Duration Stepper
+                StudyDurationStepper(
+                    totalSeconds = durationSec,
+                    maxMinutes = 300,
+                    onSecondsChanged = { durationSec = it }
+                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),

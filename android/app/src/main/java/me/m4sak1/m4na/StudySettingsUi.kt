@@ -462,7 +462,7 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                     PomodoroPhase.LongBreak -> cfg.longBreakSec
                 }
 
-                MinuteSecondWheelPicker(
+                StudyDurationStepper(
                     totalSeconds = currentSec,
                     onSecondsChanged = { nextSec ->
                         val updated = when (selectedPhaseTab) {

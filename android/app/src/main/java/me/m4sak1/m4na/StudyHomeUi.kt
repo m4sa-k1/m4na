@@ -133,6 +133,7 @@ fun StudyHomeScreen(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(26.dp))
                     .background(cs.surface)
+                    .animateContentSize(M4naMotion.expressiveSpatial())
                     .padding(horizontal = 14.dp, vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {

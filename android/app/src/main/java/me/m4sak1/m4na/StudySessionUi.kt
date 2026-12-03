@@ -238,52 +238,21 @@ fun ActiveStudyScreen(
                     val progress = (timer.displaySec.toFloat() / timer.phaseTotalSec.toFloat()).coerceIn(0f, 1f)
                     Canvas(
                         modifier = Modifier
-                            .width(200.dp)
-                            .height(22.dp)
+                            .width(196.dp)
+                            .height(4.dp)
                     ) {
-                        val barH = 4.dp.toPx()
-                        val cy = size.height / 2f
-                        val radius = CornerRadius(barH / 2f, barH / 2f)
-
-                        // Track
+                        val radius = CornerRadius(size.height / 2f, size.height / 2f)
                         drawRoundRect(
                             color = Color.White.copy(alpha = 0.22f),
-                            topLeft = Offset(0f, cy - barH / 2f),
-                            size = Size(size.width, barH),
+                            size = size,
                             cornerRadius = radius
                         )
-
                         val fillW = (size.width * progress).coerceAtLeast(0f)
                         if (fillW > 1f) {
-                            // Gradient bar brighter toward the shrinking tip
                             drawRoundRect(
-                                brush = Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.60f),
-                                        Color.White.copy(alpha = 0.98f)
-                                    ),
-                                    startX = 0f,
-                                    endX = fillW
-                                ),
-                                topLeft = Offset(0f, cy - barH / 2f),
-                                size = Size(fillW, barH),
+                                color = Color.White.copy(alpha = 0.92f),
+                                size = Size(fillW, size.height),
                                 cornerRadius = radius
-                            )
-
-                            // Glowing tip halo
-                            val glowRadius = 11.dp.toPx()
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.95f),
-                                        Color.White.copy(alpha = 0.35f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(fillW, cy),
-                                    radius = glowRadius
-                                ),
-                                radius = glowRadius,
-                                center = Offset(fillW, cy)
                             )
                         }
                     }
