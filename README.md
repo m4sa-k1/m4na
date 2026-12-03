@@ -28,9 +28,10 @@
 | カテゴリ | 機能 |
 |---|---|
 | **ホーム** | ・**総勉強時間 / 今月 / 今日** のサマリー表示<br>・**週ごとの勉強時間推移グラフ**（教科色による積み上げ棒グラフ・前後週切替・日別内訳タップ表示）<br>・**科目一覧**（タップで即座にモード選択・計測開始） |
-| **タイマー & 計測** | ・**ポモドーロ**（`Clock Loader 20`）と **ストップウォッチ**（`Timer 3 Alt 1`）を背景の上から即座に開始<br>・Foreground Service (`StudyTimerService`) による **バックグラウンド・画面スリープ中の継続計測**<br>・集中 / 小休憩 / 長休憩の節目で通知送信（通知アイコン：`Psychology Alt` 線画） |
+| **履歴** | ・日別にグループ化された**学習履歴一覧**・教科フィルター<br>・**学習記録の手動追加・編集・スワイプ削除**に対応 |
+| **タイマー & 計測** | ・**ポモドーロ**（`Clock Loader 20`）と **ストップウォッチ**（`Timer 3 Alt 1`）を背景の上から即座に開始<br>・Foreground Service (`StudyTimerService`) による **バックグラウンド・画面スリープ中の継続計測**<br>・**アプリ終了・再起動後の計測継続**と起動時のタイマー画面自動再開<br>・集中 / 小休憩 / 長休憩の節目で通知送信（通知アイコン：`Psychology Alt` 線画） |
 | **動的抽象背景** | ・**ザラザラ質感（Grain）** と **なめらか（Ambient）** の 2 系統がゆっくりランダム軌道で動く抽象背景<br>・Android 13+ では AGSL (`RuntimeShader`) による GPU 描画（API 26–32 は Canvas フォールバック）<br>・開始ごとの**毎回ランダム選択**、ポモドーロ**状態別背景切り替え**に対応 |
-| **分析** | ・**連続学習日数（ストリーク）**・今週 vs 先週比較・日平均<br>・**教科別の時間配分**（積み上げバー & 割合）<br>・**時間帯別・曜日別の集中傾向** とデータに基づく学習アドバイス |
+| **分析** | ・**連続学習日数（ストリーク）**・今週 vs 先週比較・日平均<br>・**集中ヒートマップ**・**教科別の時間配分**（積み上げバー & 割合）<br>・**時間帯別・曜日別の集中傾向** とデータに基づく学習アドバイス |
 | **設定（ページ分割型）** | ・**教科設定**: 追加・編集・削除・**24 色カラーパレット**・ホーム表示順の並び替え<br>・**ポモドーロ設定**: **左「分」・右「秒」の無限縦スクロールピッカー**、セット数、状態別背景<br>・**外観・アイコン**: 3 種テーマモード × 10 種アクセントカラー × **アプリアイコン切替**（`Psychology Alt` 6 配色）<br>・**バックアップ・復元**: ローカル JSON エクスポート / インポート（SAF 対応） |
 
 ---
@@ -64,11 +65,12 @@ m4na/
 │   │       │   │   ├── StudyBackgrounds.kt
 │   │       │   │   ├── StudyCustomUi.kt
 │   │       │   │   ├── StudyHomeUi.kt
+│   │       │   │   ├── StudyHistoryUi.kt
 │   │       │   │   ├── StudySessionUi.kt
 │   │       │   │   ├── StudyAnalyticsUi.kt
 │   │       │   │   └── StudySettingsUi.kt
 │   │       │   └── res/         # M3 アイコン、アプリアイコンプリセット、LINE Seed JP フォント
-│   │       └── test/            # ユニットテスト
+│   │       └── test/            # ユニットテスト（StudyAnalyticsTest, StudyTimerRestoreTest）
 │   └── gradle/wrapper/
 ├── LICENSE                      # MIT License
 └── README.md
@@ -84,10 +86,13 @@ GitHub Actions 等の CI ビルドは使用せず、ローカル環境で R8 最
 
 ```bash
 cd android
-RELEASE_VERSION="0.0.1-pre.1" ./gradlew testDebugUnitTest assembleRelease
+APP_VERSION_CODE=10 RELEASE_VERSION="0.0.1-pre.10" ./gradlew testDebugUnitTest assembleRelease
 ```
 
 ビルド成果物は `android/app/build/outputs/apk/release/app-release.apk` に出力されます。
+
+- 上書きアップデートを行うため、リリースごとに `APP_VERSION_CODE` を前回より大きい整数に増やしてください（未指定時は `1`）。
+- Release APK の署名は環境変数または `android/local.properties`（`RELEASE_STORE_FILE` / `RELEASE_STORE_PASSWORD` / `RELEASE_KEY_ALIAS` / `RELEASE_KEY_PASSWORD`）を参照し、未指定時はローカルの `debug.keystore` で署名されます。
 
 ### リリース命名規則
 
