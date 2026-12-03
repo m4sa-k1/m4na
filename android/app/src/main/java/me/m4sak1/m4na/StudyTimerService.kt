@@ -36,7 +36,16 @@ data class TimerSnapshot(
     val phaseTotalSec: Long = 0L,
     val accumulatedStudySec: Long = 0L,
     val completedSets: Int = 0,
-    val totalSetsTarget: Int = 4
+    val totalSetsTarget: Int = 4,
+    val backgroundPresetId: String = BackgroundPreset.CyanCoralGrain.id
+)
+
+internal data class RestoredSession(
+    val snapshot: TimerSnapshot,
+    val sessionStartWallMs: Long,
+    val segmentStartElapsedMs: Long,
+    val phaseElapsedBeforePauseMs: Long,
+    val totalStudyMsBeforeCurrentFocus: Long
 )
 
 class StudyTimerService : Service() {
@@ -48,6 +57,7 @@ class StudyTimerService : Service() {
         private const val NOTIF_MILESTONE_ID = 1002
 
         const val ACTION_START = "me.m4sak1.m4na.action.START"
+        const val ACTION_RESTORE = "me.m4sak1.m4na.action.RESTORE"
         const val ACTION_PAUSE_RESUME = "me.m4sak1.m4na.action.PAUSE_RESUME"
         const val ACTION_FINISH = "me.m4sak1.m4na.action.FINISH"
 
@@ -55,6 +65,7 @@ class StudyTimerService : Service() {
         const val EXTRA_SUBJECT_NAME = "subject_name"
         const val EXTRA_SUBJECT_COLOR = "subject_color"
         const val EXTRA_MODE = "mode"
+        const val EXTRA_BG_PRESET = "bg_preset"
 
         private val _state = MutableStateFlow(TimerSnapshot())
         val state: StateFlow<TimerSnapshot> = _state.asStateFlow()
@@ -62,19 +73,145 @@ class StudyTimerService : Service() {
         private val _sessionSavedEvent = MutableStateFlow(0L)
         val sessionSavedEvent: StateFlow<Long> = _sessionSavedEvent.asStateFlow()
 
-        fun startSession(context: Context, subject: Subject, mode: StudyMode) {
+        fun startSession(
+            context: Context,
+            subject: Subject,
+            mode: StudyMode,
+            backgroundPreset: BackgroundPreset = BackgroundPreset.CyanCoralGrain
+        ) {
             val intent = Intent(context, StudyTimerService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_SUBJECT_ID, subject.id)
                 putExtra(EXTRA_SUBJECT_NAME, subject.name)
                 putExtra(EXTRA_SUBJECT_COLOR, subject.colorArgb)
                 putExtra(EXTRA_MODE, mode.id)
+                putExtra(EXTRA_BG_PRESET, backgroundPreset.id)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 context.startForegroundService(intent)
             } else {
                 context.startService(intent)
             }
+        }
+
+        fun restoreIfActive(context: Context): BackgroundPreset? {
+            val cur = _state.value
+            if (cur.active) {
+                return BackgroundPreset.fromId(cur.backgroundPresetId)
+            }
+            val prefs = StudyPreferences(context)
+            val saved = prefs.activeTimerState ?: return null
+            val restored = computeRestoredSession(
+                saved = saved,
+                config = prefs.pomodoroConfig,
+                nowWallMs = System.currentTimeMillis(),
+                nowElapsedMs = SystemClock.elapsedRealtime()
+            )
+            _state.value = restored.snapshot
+            val intent = Intent(context, StudyTimerService::class.java).apply {
+                action = ACTION_RESTORE
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                context.startForegroundService(intent)
+            } else {
+                context.startService(intent)
+            }
+            return BackgroundPreset.fromId(saved.backgroundPresetId)
+        }
+
+        private fun phaseTargetSecFor(phase: PomodoroPhase, config: PomodoroConfig): Int = when (phase) {
+            PomodoroPhase.Focus -> config.focusSec.coerceAtLeast(10)
+            PomodoroPhase.ShortBreak -> config.shortBreakSec.coerceAtLeast(10)
+            PomodoroPhase.LongBreak -> config.longBreakSec.coerceAtLeast(10)
+        }
+
+        internal fun computeRestoredSession(
+            saved: ActiveTimerState,
+            config: PomodoroConfig,
+            nowWallMs: Long,
+            nowElapsedMs: Long
+        ): RestoredSession {
+            val deltaMs = when {
+                saved.isPaused -> 0L
+                saved.savedElapsedMs > 0L && nowElapsedMs >= saved.savedElapsedMs ->
+                    (nowElapsedMs - saved.savedElapsedMs).coerceAtLeast(0L)
+                else -> (nowWallMs - saved.savedWallMs).coerceAtLeast(0L)
+            }
+
+            if (saved.mode == StudyMode.Stopwatch) {
+                val phaseElapsedMs = saved.phaseElapsedBeforePauseMs + deltaMs
+                val sec = phaseElapsedMs / 1000L
+                return RestoredSession(
+                    snapshot = TimerSnapshot(
+                        active = true,
+                        subjectId = saved.subjectId,
+                        subjectName = saved.subjectName,
+                        subjectColorArgb = saved.subjectColorArgb,
+                        mode = saved.mode,
+                        phase = PomodoroPhase.Focus,
+                        isPaused = saved.isPaused,
+                        displaySec = sec,
+                        phaseTotalSec = 0L,
+                        accumulatedStudySec = sec,
+                        completedSets = 0,
+                        totalSetsTarget = config.setsBeforeLongBreak,
+                        backgroundPresetId = saved.backgroundPresetId
+                    ),
+                    sessionStartWallMs = saved.sessionStartWallMs,
+                    segmentStartElapsedMs = nowElapsedMs,
+                    phaseElapsedBeforePauseMs = phaseElapsedMs,
+                    totalStudyMsBeforeCurrentFocus = 0L
+                )
+            }
+
+            var phase = saved.phase
+            var completedSets = saved.completedSets
+            var totalStudyMs = saved.totalStudyMsBeforeCurrentFocus
+            var phaseElapsedMs = saved.phaseElapsedBeforePauseMs + deltaMs
+
+            while (!saved.isPaused) {
+                val targetMs = phaseTargetSecFor(phase, config) * 1000L
+                if (phaseElapsedMs < targetMs) break
+                phaseElapsedMs -= targetMs
+                if (phase == PomodoroPhase.Focus) {
+                    totalStudyMs += targetMs
+                    completedSets += 1
+                    val isLong = completedSets % config.setsBeforeLongBreak.coerceAtLeast(1) == 0
+                    phase = if (isLong) PomodoroPhase.LongBreak else PomodoroPhase.ShortBreak
+                } else {
+                    phase = PomodoroPhase.Focus
+                }
+            }
+
+            val targetSec = phaseTargetSecFor(phase, config).toLong()
+            val remainingSec = (targetSec - (phaseElapsedMs / 1000L)).coerceAtLeast(0L)
+            val focusAccumulatedSec = if (phase == PomodoroPhase.Focus) {
+                (totalStudyMs + phaseElapsedMs) / 1000L
+            } else {
+                totalStudyMs / 1000L
+            }
+
+            return RestoredSession(
+                snapshot = TimerSnapshot(
+                    active = true,
+                    subjectId = saved.subjectId,
+                    subjectName = saved.subjectName,
+                    subjectColorArgb = saved.subjectColorArgb,
+                    mode = StudyMode.Pomodoro,
+                    phase = phase,
+                    isPaused = saved.isPaused,
+                    displaySec = remainingSec,
+                    phaseTotalSec = targetSec,
+                    accumulatedStudySec = focusAccumulatedSec,
+                    completedSets = completedSets,
+                    totalSetsTarget = config.setsBeforeLongBreak,
+                    backgroundPresetId = saved.backgroundPresetId
+                ),
+                sessionStartWallMs = saved.sessionStartWallMs,
+                segmentStartElapsedMs = nowElapsedMs,
+                phaseElapsedBeforePauseMs = phaseElapsedMs,
+                totalStudyMsBeforeCurrentFocus = totalStudyMs
+            )
         }
 
         fun togglePause(context: Context) {
@@ -100,6 +237,7 @@ class StudyTimerService : Service() {
     private lateinit var prefs: StudyPreferences
     private lateinit var nm: NotificationManager
 
+    private var sessionInitialized: Boolean = false
     private var sessionStartWallMs: Long = 0L
     private var segmentStartElapsedMs: Long = 0L
     private var phaseElapsedBeforePauseMs: Long = 0L
@@ -123,21 +261,46 @@ class StudyTimerService : Service() {
                 val subjectName = intent.getStringExtra(EXTRA_SUBJECT_NAME) ?: "勉強"
                 val subjectColor = intent.getLongExtra(EXTRA_SUBJECT_COLOR, 0xFF1A73E8)
                 val mode = StudyMode.fromId(intent.getStringExtra(EXTRA_MODE) ?: StudyMode.Stopwatch.id)
-                beginNewSession(subjectId, subjectName, subjectColor, mode)
+                val bgPresetId = intent.getStringExtra(EXTRA_BG_PRESET) ?: BackgroundPreset.CyanCoralGrain.id
+                beginNewSession(subjectId, subjectName, subjectColor, mode, bgPresetId)
             }
-            ACTION_PAUSE_RESUME -> handlePauseResume()
-            ACTION_FINISH -> handleFinish()
+            ACTION_RESTORE, null -> {
+                if (!sessionInitialized) {
+                    if (!restoreSessionFromPrefs()) {
+                        stopSelf()
+                        return START_NOT_STICKY
+                    }
+                }
+            }
+            ACTION_PAUSE_RESUME -> {
+                if (!sessionInitialized) restoreSessionFromPrefs()
+                handlePauseResume()
+            }
+            ACTION_FINISH -> {
+                if (!sessionInitialized) restoreSessionFromPrefs()
+                handleFinish()
+                return START_NOT_STICKY
+            }
         }
         return START_STICKY
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (sessionInitialized && _state.value.active) {
+            persistActiveState()
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     private fun beginNewSession(
         subjectId: String,
         subjectName: String,
         subjectColor: Long,
-        mode: StudyMode
+        mode: StudyMode,
+        bgPresetId: String
     ) {
         pomodoroConfig = prefs.pomodoroConfig
+        sessionInitialized = true
         sessionStartWallMs = System.currentTimeMillis()
         segmentStartElapsedMs = SystemClock.elapsedRealtime()
         phaseElapsedBeforePauseMs = 0L
@@ -156,12 +319,69 @@ class StudyTimerService : Service() {
             phaseTotalSec = initialTotal,
             accumulatedStudySec = 0L,
             completedSets = 0,
-            totalSetsTarget = pomodoroConfig.setsBeforeLongBreak
+            totalSetsTarget = pomodoroConfig.setsBeforeLongBreak,
+            backgroundPresetId = bgPresetId
         )
 
+        persistActiveState()
         acquireWakeLock()
         promoteForeground()
         startTicker()
+    }
+
+    private fun restoreSessionFromPrefs(): Boolean {
+        val saved = prefs.activeTimerState ?: return false
+        pomodoroConfig = prefs.pomodoroConfig
+        val restored = computeRestoredSession(
+            saved = saved,
+            config = pomodoroConfig,
+            nowWallMs = System.currentTimeMillis(),
+            nowElapsedMs = SystemClock.elapsedRealtime()
+        )
+        sessionInitialized = true
+        sessionStartWallMs = restored.sessionStartWallMs
+        segmentStartElapsedMs = restored.segmentStartElapsedMs
+        phaseElapsedBeforePauseMs = restored.phaseElapsedBeforePauseMs
+        totalStudyMsBeforeCurrentFocus = restored.totalStudyMsBeforeCurrentFocus
+        _state.value = restored.snapshot
+
+        persistActiveState()
+        acquireWakeLock()
+        promoteForeground()
+        if (!restored.snapshot.isPaused) {
+            startTicker()
+        }
+        return true
+    }
+
+    private fun persistActiveState() {
+        val cur = _state.value
+        if (!cur.active) {
+            prefs.activeTimerState = null
+            return
+        }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val nowWall = System.currentTimeMillis()
+        val currentPhaseElapsedMs = if (cur.isPaused) {
+            phaseElapsedBeforePauseMs
+        } else {
+            phaseElapsedBeforePauseMs + (nowElapsed - segmentStartElapsedMs).coerceAtLeast(0L)
+        }
+        prefs.activeTimerState = ActiveTimerState(
+            subjectId = cur.subjectId,
+            subjectName = cur.subjectName,
+            subjectColorArgb = cur.subjectColorArgb,
+            mode = cur.mode,
+            phase = cur.phase,
+            isPaused = cur.isPaused,
+            completedSets = cur.completedSets,
+            sessionStartWallMs = sessionStartWallMs,
+            savedWallMs = nowWall,
+            savedElapsedMs = nowElapsed,
+            phaseElapsedBeforePauseMs = currentPhaseElapsedMs,
+            totalStudyMsBeforeCurrentFocus = totalStudyMsBeforeCurrentFocus,
+            backgroundPresetId = cur.backgroundPresetId
+        )
     }
 
     private fun handlePauseResume() {
@@ -172,10 +392,12 @@ class StudyTimerService : Service() {
             phaseElapsedBeforePauseMs += (now - segmentStartElapsedMs).coerceAtLeast(0L)
             _state.value = cur.copy(isPaused = true)
             tickJob?.cancel()
+            persistActiveState()
             nm.notify(NOTIF_ONGOING_ID, buildOngoingNotification())
         } else {
             segmentStartElapsedMs = now
             _state.value = cur.copy(isPaused = false)
+            persistActiveState()
             startTicker()
             nm.notify(NOTIF_ONGOING_ID, buildOngoingNotification())
         }
@@ -209,6 +431,8 @@ class StudyTimerService : Service() {
                 _sessionSavedEvent.value = System.currentTimeMillis()
             }
         }
+        sessionInitialized = false
+        prefs.activeTimerState = null
         _state.value = TimerSnapshot()
         releaseWakeLock()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -295,15 +519,12 @@ class StudyTimerService : Service() {
             accumulatedStudySec = totalStudyMsBeforeCurrentFocus / 1000L,
             completedSets = completedSets
         )
+        persistActiveState()
         sendMilestoneNotification(milestoneTitle, milestoneBody)
         nm.notify(NOTIF_ONGOING_ID, buildOngoingNotification())
     }
 
-    private fun phaseTargetSec(phase: PomodoroPhase): Int = when (phase) {
-        PomodoroPhase.Focus -> pomodoroConfig.focusSec.coerceAtLeast(10)
-        PomodoroPhase.ShortBreak -> pomodoroConfig.shortBreakSec.coerceAtLeast(10)
-        PomodoroPhase.LongBreak -> pomodoroConfig.longBreakSec.coerceAtLeast(10)
-    }
+    private fun phaseTargetSec(phase: PomodoroPhase): Int = phaseTargetSecFor(phase, pomodoroConfig)
 
     private fun promoteForeground() {
         val notification = buildOngoingNotification()

@@ -3,6 +3,22 @@ package me.m4sak1.m4na
 import android.content.Context
 import org.json.JSONObject
 
+data class ActiveTimerState(
+    val subjectId: String,
+    val subjectName: String,
+    val subjectColorArgb: Long,
+    val mode: StudyMode,
+    val phase: PomodoroPhase,
+    val isPaused: Boolean,
+    val completedSets: Int,
+    val sessionStartWallMs: Long,
+    val savedWallMs: Long,
+    val savedElapsedMs: Long,
+    val phaseElapsedBeforePauseMs: Long,
+    val totalStudyMsBeforeCurrentFocus: Long,
+    val backgroundPresetId: String
+)
+
 class StudyPreferences(context: Context) {
     private val sp = context.getSharedPreferences("m4na_prefs", Context.MODE_PRIVATE)
 
@@ -94,4 +110,50 @@ class StudyPreferences(context: Context) {
             )
         }
     }
+
+    var activeTimerState: ActiveTimerState?
+        get() {
+            val raw = sp.getString("active_timer_state", null) ?: return null
+            return runCatching {
+                val o = JSONObject(raw)
+                ActiveTimerState(
+                    subjectId = o.getString("subjectId"),
+                    subjectName = o.optString("subjectName", "勉強"),
+                    subjectColorArgb = o.optLong("subjectColorArgb", 0xFF1A73E8),
+                    mode = StudyMode.fromId(o.optString("mode", StudyMode.Stopwatch.id)),
+                    phase = PomodoroPhase.entries.firstOrNull { it.name == o.optString("phase") }
+                        ?: PomodoroPhase.Focus,
+                    isPaused = o.optBoolean("isPaused", false),
+                    completedSets = o.optInt("completedSets", 0),
+                    sessionStartWallMs = o.optLong("sessionStartWallMs", System.currentTimeMillis()),
+                    savedWallMs = o.optLong("savedWallMs", System.currentTimeMillis()),
+                    savedElapsedMs = o.optLong("savedElapsedMs", 0L),
+                    phaseElapsedBeforePauseMs = o.optLong("phaseElapsedBeforePauseMs", 0L),
+                    totalStudyMsBeforeCurrentFocus = o.optLong("totalStudyMsBeforeCurrentFocus", 0L),
+                    backgroundPresetId = o.optString("backgroundPresetId", BackgroundPreset.CyanCoralGrain.id)
+                )
+            }.getOrNull()
+        }
+        set(v) {
+            if (v == null) {
+                sp.edit().remove("active_timer_state").apply()
+            } else {
+                val o = JSONObject().apply {
+                    put("subjectId", v.subjectId)
+                    put("subjectName", v.subjectName)
+                    put("subjectColorArgb", v.subjectColorArgb)
+                    put("mode", v.mode.id)
+                    put("phase", v.phase.name)
+                    put("isPaused", v.isPaused)
+                    put("completedSets", v.completedSets)
+                    put("sessionStartWallMs", v.sessionStartWallMs)
+                    put("savedWallMs", v.savedWallMs)
+                    put("savedElapsedMs", v.savedElapsedMs)
+                    put("phaseElapsedBeforePauseMs", v.phaseElapsedBeforePauseMs)
+                    put("totalStudyMsBeforeCurrentFocus", v.totalStudyMsBeforeCurrentFocus)
+                    put("backgroundPresetId", v.backgroundPresetId)
+                }
+                sp.edit().putString("active_timer_state", o.toString()).apply()
+            }
+        }
 }

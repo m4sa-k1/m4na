@@ -81,6 +81,9 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     init {
+        StudyTimerService.restoreIfActive(app)?.let { restoredBg ->
+            sessionBackgroundPreset = restoredBg
+        }
         reloadAll()
         viewModelScope.launch {
             StudyTimerService.sessionSavedEvent.collect { ts ->
@@ -140,7 +143,7 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
 
     fun startStudy(subject: Subject, mode: StudyMode) {
         pendingSubjectForModeSelect = null
-        StudyTimerService.startSession(getApplication(), subject, mode)
+        StudyTimerService.startSession(getApplication(), subject, mode, sessionBackgroundPreset)
     }
 
     fun togglePauseStudy() {
@@ -166,6 +169,9 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
                 PomodoroPhase.ShortBreak -> pomodoroConfig.shortBreakBg
                 PomodoroPhase.LongBreak -> pomodoroConfig.longBreakBg
             }
+        }
+        if (timer.active) {
+            return BackgroundPreset.fromId(timer.backgroundPresetId)
         }
         return sessionBackgroundPreset
     }
