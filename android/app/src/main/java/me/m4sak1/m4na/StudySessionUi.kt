@@ -104,25 +104,22 @@ fun StudyModeSelectorOverlay(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(
-                    text = "モードを選択して開始",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = Color.White
-                )
-
-                ModeChoiceCard(
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                ModeChoiceRow(
                     iconRes = R.drawable.ic_clock_loader_20,
                     title = "ポモドーロ",
-                    subtitle = "集中 ${formatDurationJa(pomodoroConfig.focusSec.toLong())} · 休憩 ${formatDurationJa(pomodoroConfig.shortBreakSec.toLong())}",
+                    subtitle = "${formatDurationJa(pomodoroConfig.focusSec.toLong())} / ${formatDurationJa(pomodoroConfig.shortBreakSec.toLong())}",
+                    index = 0,
+                    total = 2,
                     onClick = { onSelectMode(StudyMode.Pomodoro) }
                 )
 
-                ModeChoiceCard(
+                ModeChoiceRow(
                     iconRes = R.drawable.ic_timer_3_alt_1,
                     title = "ストップウォッチ",
-                    subtitle = "時間制限なしで自由に計測",
+                    subtitle = "フリー計測",
+                    index = 1,
+                    total = 2,
                     onClick = { onSelectMode(StudyMode.Stopwatch) }
                 )
             }
@@ -133,50 +130,46 @@ fun StudyModeSelectorOverlay(
 }
 
 @Composable
-private fun ModeChoiceCard(
+private fun ModeChoiceRow(
     iconRes: Int,
     title: String,
     subtitle: String,
+    index: Int,
+    total: Int,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(28.dp))
+            .clip(microStripShape(index, total))
             .background(Color.Black.copy(alpha = 0.42f))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(28.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 24.dp),
+            .padding(horizontal = 22.dp, vertical = 22.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .clip(RoundedCornerShape(18.dp))
-                .background(Color.White.copy(alpha = 0.14f)),
-            contentAlignment = Alignment.Center
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Icon(
                 painter = painterResource(iconRes),
                 contentDescription = title,
                 tint = Color.White,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(28.dp)
             )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = title,
-                fontSize = 19.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = Color.White
             )
-            Text(
-                text = subtitle,
-                fontSize = 13.sp,
-                color = Color.White.copy(alpha = 0.78f)
-            )
         }
+        Text(
+            text = subtitle,
+            fontSize = 12.sp,
+            color = Color.White.copy(alpha = 0.72f)
+        )
     }
 }
 

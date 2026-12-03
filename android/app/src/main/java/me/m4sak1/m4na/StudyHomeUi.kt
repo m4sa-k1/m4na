@@ -471,11 +471,13 @@ private fun SubjectStripRow(
                     color = cs.primary
                 )
             }
-            Text(
-                text = formatDurationJa(totalSec),
-                fontSize = 12.sp,
-                color = cs.onSurfaceVariant
-            )
+            if (totalSec > todaySec || todaySec == 0L) {
+                Text(
+                    text = formatDurationJa(totalSec),
+                    fontSize = 12.sp,
+                    color = cs.onSurfaceVariant
+                )
+            }
         }
     }
 }
