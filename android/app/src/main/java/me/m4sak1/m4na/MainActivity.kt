@@ -22,8 +22,10 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,22 +97,22 @@ private fun M4naRoot(vm: StudyViewModel) {
     val navEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
     val slideTween = tween<IntOffset>(durationMillis = 240, easing = navEase)
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        // Main 3-tab content: solid background + clean horizontal slide without flicker
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        // Main 4-tab content: solid background + clean slide without white edge haze
         AnimatedContent(
             targetState = vm.currentTab,
             transitionSpec = {
                 val forward = tabDepth(targetState) >= tabDepth(initialState)
                 val enter = if (forward) {
-                    slideInHorizontally(slideTween) { (it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
+                    slideInHorizontally(slideTween) { (it * 0.12f).toInt() } + fadeIn(tween(220, easing = navEase))
                 } else {
-                    slideInHorizontally(slideTween) { -(it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
+                    slideInHorizontally(slideTween) { -(it * 0.12f).toInt() } + fadeIn(tween(220, easing = navEase))
                 }
-                val exit = if (forward) {
-                    slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
-                } else {
-                    slideOutHorizontally(slideTween) { (it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
-                }
+                val exit = fadeOut(tween(200, easing = navEase))
                 (enter togetherWith exit).apply {
                     targetContentZIndex = 1f
                 }

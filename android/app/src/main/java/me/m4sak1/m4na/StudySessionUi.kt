@@ -1,5 +1,6 @@
 package me.m4sak1.m4na
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +35,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -232,20 +236,56 @@ fun ActiveStudyScreen(
 
                 if (timer.mode == StudyMode.Pomodoro && timer.phaseTotalSec > 0L) {
                     val progress = (timer.displaySec.toFloat() / timer.phaseTotalSec.toFloat()).coerceIn(0f, 1f)
-                    Box(
+                    Canvas(
                         modifier = Modifier
-                            .width(180.dp)
-                            .height(3.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.22f))
+                            .width(200.dp)
+                            .height(22.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(progress)
-                                .fillMaxHeight()
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.9f))
+                        val barH = 4.dp.toPx()
+                        val cy = size.height / 2f
+                        val radius = CornerRadius(barH / 2f, barH / 2f)
+
+                        // Track
+                        drawRoundRect(
+                            color = Color.White.copy(alpha = 0.22f),
+                            topLeft = Offset(0f, cy - barH / 2f),
+                            size = Size(size.width, barH),
+                            cornerRadius = radius
                         )
+
+                        val fillW = (size.width * progress).coerceAtLeast(0f)
+                        if (fillW > 1f) {
+                            // Gradient bar brighter toward the shrinking tip
+                            drawRoundRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.60f),
+                                        Color.White.copy(alpha = 0.98f)
+                                    ),
+                                    startX = 0f,
+                                    endX = fillW
+                                ),
+                                topLeft = Offset(0f, cy - barH / 2f),
+                                size = Size(fillW, barH),
+                                cornerRadius = radius
+                            )
+
+                            // Glowing tip halo
+                            val glowRadius = 11.dp.toPx()
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.95f),
+                                        Color.White.copy(alpha = 0.35f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(fillW, cy),
+                                    radius = glowRadius
+                                ),
+                                radius = glowRadius,
+                                center = Offset(fillW, cy)
+                            )
+                        }
                     }
                 }
             }

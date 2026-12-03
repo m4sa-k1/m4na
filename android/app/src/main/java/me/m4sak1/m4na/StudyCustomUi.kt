@@ -380,12 +380,12 @@ fun InfiniteWheelPicker(
     maxValue: Int,
     unitLabel: String,
     onValueChange: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    itemHeightDp: Dp = 42.dp
 ) {
     val cs = MaterialTheme.colorScheme
     val haptic = LocalHapticFeedback.current
     val count = maxValue + 1
-    val itemHeightDp = 42.dp
     val visibleItems = 3
     val middleOffset = (Int.MAX_VALUE / 2) - ((Int.MAX_VALUE / 2) % count)
     val initialIndex = middleOffset + value.coerceIn(0, maxValue)
@@ -395,7 +395,22 @@ fun InfiniteWheelPicker(
 
     val centerItemIndex by remember {
         derivedStateOf {
-            listState.firstVisibleItemIndex + 1
+            val info = listState.layoutInfo
+            val visible = info.visibleItemsInfo
+            if (visible.isEmpty()) {
+                listState.firstVisibleItemIndex + 1
+            } else {
+                val viewportCenter = (info.viewportStartOffset + info.viewportEndOffset) / 2
+                visible.minByOrNull { abs((it.offset + it.size / 2) - viewportCenter) }?.index
+                    ?: (listState.firstVisibleItemIndex + 1)
+            }
+        }
+    }
+
+    LaunchedEffect(centerItemIndex) {
+        val mod = ((centerItemIndex % count) + count) % count
+        if (mod != value && listState.isScrollInProgress) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         }
     }
 
@@ -406,7 +421,6 @@ fun InfiniteWheelPicker(
             .collect {
                 val mod = ((centerItemIndex % count) + count) % count
                 if (mod != value) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onValueChange(mod)
                 }
             }
@@ -443,7 +457,7 @@ fun InfiniteWheelPicker(
                     ) {
                         Text(
                             text = String.format("%02d", num),
-                            fontSize = if (distance == 0) 26.sp else 18.sp,
+                            fontSize = if (distance == 0) 24.sp else 17.sp,
                             fontWeight = if (distance == 0) FontWeight.ExtraBold else FontWeight.Medium,
                             color = if (distance == 0) cs.onSurface else cs.onSurfaceVariant,
                             textAlign = TextAlign.Center
@@ -452,7 +466,7 @@ fun InfiniteWheelPicker(
                             Spacer(Modifier.width(3.dp))
                             Text(
                                 text = unitLabel,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier.padding(bottom = 3.dp)
@@ -470,7 +484,8 @@ fun MinuteSecondWheelPicker(
     totalSeconds: Int,
     maxMinutes: Int = 90,
     onSecondsChanged: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    itemHeightDp: Dp = 42.dp
 ) {
     val cs = MaterialTheme.colorScheme
     val minutes = (totalSeconds / 60).coerceIn(0, maxMinutes)
@@ -484,8 +499,8 @@ fun MinuteSecondWheelPicker(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .height(itemHeightDp + 2.dp)
+                .clip(RoundedCornerShape(12.dp))
                 .background(cs.surfaceContainer)
         )
 
@@ -502,11 +517,12 @@ fun MinuteSecondWheelPicker(
                     val next = (newMin * 60 + seconds).coerceAtLeast(10)
                     onSecondsChanged(next)
                 },
+                itemHeightDp = itemHeightDp,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = ":",
-                fontSize = 22.sp,
+                fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = cs.onSurfaceVariant
             )
@@ -518,6 +534,7 @@ fun MinuteSecondWheelPicker(
                     val next = (minutes * 60 + newSec).coerceAtLeast(10)
                     onSecondsChanged(next)
                 },
+                itemHeightDp = itemHeightDp,
                 modifier = Modifier.weight(1f)
             )
         }

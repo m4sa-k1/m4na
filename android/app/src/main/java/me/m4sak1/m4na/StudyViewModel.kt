@@ -28,7 +28,7 @@ enum class SettingsPage(val title: String) {
     Subjects("教科設定"),
     Pomodoro("ポモドーロ設定"),
     Background("背景設定"),
-    Appearance("テーマ・アイコン"),
+    Appearance("テーマ"),
     Backup("バックアップ・復元")
 }
 

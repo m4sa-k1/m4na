@@ -106,11 +106,7 @@ fun StudySettingsScreen(
             } else {
                 slideInHorizontally(slideTween) { -(it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
             }
-            val exit = if (forward) {
-                slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
-            } else {
-                slideOutHorizontally(slideTween) { (it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
-            }
+            val exit = fadeOut(tween(200, easing = navEase))
             (enter togetherWith exit).apply {
                 targetContentZIndex = 1f
             }
@@ -165,7 +161,7 @@ private fun SettingsRootPage(vm: StudyViewModel) {
         Triple(Icons.Rounded.Book, "教科設定", "${vm.subjects.size}件") to SettingsPage.Subjects,
         Triple(Icons.Rounded.Timer, "ポモドーロ設定", "集中 ${formatDurationJa(vm.pomodoroConfig.focusSec.toLong())}") to SettingsPage.Pomodoro,
         Triple(Icons.Rounded.Gradient, "背景設定", if (vm.backgroundConfig.randomEachTime) "ランダム" else vm.backgroundConfig.selectedPreset.label) to SettingsPage.Background,
-        Triple(Icons.Rounded.Palette, "テーマ・アプリアイコン", "${vm.themeMode.label} · ${vm.accent.label}") to SettingsPage.Appearance,
+        Triple(Icons.Rounded.Palette, "テーマ", "${vm.themeMode.label} · ${vm.accent.label}") to SettingsPage.Appearance,
         Triple(Icons.Rounded.Backup, "バックアップ・復元", "記録 ${vm.sessions.size}件") to SettingsPage.Backup
     )
 
@@ -725,7 +721,7 @@ private fun SettingsAppearancePage(vm: StudyViewModel) {
             .fillMaxSize()
             .navigationBarsPadding()
     ) {
-        SettingsSubPageHeader(title = "テーマ・アイコン", onBack = { vm.backFromSettingsPage() })
+        SettingsSubPageHeader(title = "テーマ", onBack = { vm.backFromSettingsPage() })
 
         Column(
             modifier = Modifier

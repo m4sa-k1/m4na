@@ -315,15 +315,15 @@ private fun SessionEditDialog(
         SideEffect { configureSolidDialogWindow(view) }
         SolidModalSurface(
             modifier = Modifier
-                .padding(horizontal = 18.dp)
-                .widthIn(max = 420.dp)
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 396.dp)
                 .fillMaxWidth()
         ) {
             Column(
                 modifier = Modifier
                     .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -434,9 +434,9 @@ private fun SessionEditDialog(
                     }
                 }
 
-                // Start Time (Hour : Minute infinite wheel)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("開始時刻", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+                // Start Time (compact 32.dp wheel)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("開始時刻", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
@@ -444,8 +444,8 @@ private fun SessionEditDialog(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(cs.surfaceContainer)
                         )
                         Row(
@@ -457,26 +457,29 @@ private fun SessionEditDialog(
                                 maxValue = 23,
                                 unitLabel = "時",
                                 onValueChange = { startHour = it },
+                                itemHeightDp = 32.dp,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text(":", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+                            Text(":", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                             InfiniteWheelPicker(
                                 value = startMinute,
                                 maxValue = 59,
                                 unitLabel = "分",
                                 onValueChange = { startMinute = it },
+                                itemHeightDp = 32.dp,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                     }
                 }
 
-                // Duration Wheel Picker
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("勉強時間", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
+                // Duration Wheel Picker (compact 32.dp wheel)
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("勉強時間", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                     MinuteSecondWheelPicker(
                         totalSeconds = durationSec,
                         maxMinutes = 300,
+                        itemHeightDp = 32.dp,
                         onSecondsChanged = { durationSec = it }
                     )
                 }
