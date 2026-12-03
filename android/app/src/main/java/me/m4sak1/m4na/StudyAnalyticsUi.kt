@@ -1,5 +1,8 @@
 package me.m4sak1.m4na
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,6 +43,11 @@ fun StudyAnalyticsScreen(
     val cs = MaterialTheme.colorScheme
     val report = remember(vm.subjects, vm.sessions) {
         StudyAnalytics.buildReport(vm.subjects, vm.sessions)
+    }
+    val chartReveal = remember(report) { Animatable(0f) }
+    LaunchedEffect(report) {
+        chartReveal.snapTo(0f)
+        chartReveal.animateTo(1f, tween(520, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
     }
 
     LazyColumn(
@@ -87,7 +96,8 @@ fun StudyAnalyticsScreen(
         item {
             ConcentrationHeatmap(
                 grid = report.heatmapGrid,
-                maxSec = report.maxHeatmapSec
+                maxSec = report.maxHeatmapSec,
+                reveal = chartReveal.value
             )
         }
 
@@ -135,7 +145,7 @@ fun StudyAnalyticsScreen(
 
                     Row(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxWidth(chartReveal.value.coerceAtLeast(0.01f))
                             .height(10.dp)
                             .clip(CircleShape)
                     ) {
@@ -198,7 +208,7 @@ fun StudyAnalyticsScreen(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     report.weekdayTotals.forEach { (dayLabel, sec) ->
-                        val ratio = (sec.toFloat() / maxWeekdaySec.toFloat()).coerceIn(0f, 1f)
+                        val ratio = (sec.toFloat() / maxWeekdaySec.toFloat()).coerceIn(0f, 1f) * chartReveal.value
                         Column(
                             modifier = Modifier.weight(1f),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -257,7 +267,7 @@ fun StudyAnalyticsScreen(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth(slot.ratio.coerceIn(0f, 1f))
+                                    .fillMaxWidth((slot.ratio * chartReveal.value).coerceIn(0f, 1f))
                                     .fillMaxHeight()
                                     .clip(CircleShape)
                                     .background(cs.primary)
@@ -273,7 +283,8 @@ fun StudyAnalyticsScreen(
 @Composable
 private fun ConcentrationHeatmap(
     grid: List<List<Long>>,
-    maxSec: Long
+    maxSec: Long,
+    reveal: Float
 ) {
     val cs = MaterialTheme.colorScheme
     val weekdays = listOf("月", "火", "水", "木", "金", "土", "日")
@@ -337,7 +348,7 @@ private fun ConcentrationHeatmap(
                             val cellColor = if (level == 0) {
                                 cs.surfaceContainer
                             } else {
-                                cs.primary.copy(alpha = levelAlphas[level])
+                                cs.primary.copy(alpha = levelAlphas[level] * reveal)
                             }
                             Box(
                                 modifier = Modifier

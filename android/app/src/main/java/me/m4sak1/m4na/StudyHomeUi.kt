@@ -2,6 +2,9 @@ package me.m4sak1.m4na
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,6 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -242,6 +246,11 @@ private fun SymmetricalWeeklyChart(
     }
 
     val selectedBar = weekBars.firstOrNull { it.date == selectedDate }
+    val barReveal = remember(weekOffset, weekBars) { Animatable(0f) }
+    LaunchedEffect(weekOffset, weekBars) {
+        barReveal.snapTo(0f)
+        barReveal.animateTo(1f, tween(480, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    }
 
     Column(
         modifier = Modifier
@@ -342,7 +351,7 @@ private fun SymmetricalWeeklyChart(
                                 var currentBottom = size.height
                                 val totalSegments = bar.segments.size
                                 bar.segments.forEachIndexed { idx, seg ->
-                                    val segH = (seg.seconds / maxChartSec) * size.height
+                                    val segH = (seg.seconds / maxChartSec) * size.height * barReveal.value
                                     val top = (currentBottom - segH).coerceAtLeast(0f)
                                     val corner = if (idx == totalSegments - 1) CornerRadius(4.dp.toPx(), 4.dp.toPx()) else CornerRadius.Zero
                                     drawRoundRect(
@@ -440,6 +449,12 @@ private fun SymmetricalWeeklyChart(
 @Composable
 private fun WeeklyDonutBreakdown(shares: List<SubjectShare>) {
     val cs = MaterialTheme.colorScheme
+    val donutReveal = remember(shares) { Animatable(0f) }
+    LaunchedEffect(shares) {
+        donutReveal.snapTo(0f)
+        donutReveal.animateTo(1f, tween(540, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f)))
+    }
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -450,16 +465,19 @@ private fun WeeklyDonutBreakdown(shares: List<SubjectShare>) {
         Canvas(modifier = Modifier.size(96.dp)) {
             val stroke = Stroke(width = 15.dp.toPx(), cap = StrokeCap.Butt)
             var startAngle = -90f
+            val reveal = donutReveal.value
             shares.forEach { share ->
-                val sweep = (share.ratio * 360f).coerceAtLeast(2f)
-                drawArc(
-                    color = share.subject.color,
-                    startAngle = startAngle,
-                    sweepAngle = sweep,
-                    useCenter = false,
-                    style = stroke
-                )
-                startAngle += sweep
+                val sweep = (share.ratio * 360f * reveal).coerceAtLeast(if (reveal > 0.01f) 1.5f else 0f)
+                if (sweep > 0f) {
+                    drawArc(
+                        color = share.subject.color,
+                        startAngle = startAngle,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        style = stroke
+                    )
+                    startAngle += sweep
+                }
             }
         }
 
