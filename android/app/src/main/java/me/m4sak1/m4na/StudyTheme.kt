@@ -115,10 +115,25 @@ private fun accentTokens(accent: StudyAccent): AccentTokens = when (accent) {
     )
 }
 
-fun studyColorScheme(accent: StudyAccent, dark: Boolean): ColorScheme {
+fun studyColorScheme(accent: StudyAccent, dark: Boolean, charcoal: Boolean = false): ColorScheme {
     val t = accentTokens(accent)
-    return if (dark) {
-        darkColorScheme(
+    return when {
+        charcoal -> darkColorScheme(
+            primary = t.darkPrimary,
+            onPrimary = t.darkOnPrimary,
+            primaryContainer = t.darkContainer,
+            onPrimaryContainer = t.darkOnContainer,
+            secondaryContainer = Color(0xFF2B2B33),
+            onSecondaryContainer = Color(0xFFF5F5F7),
+            background = Color(0xFF141418),
+            surface = Color(0xFF1E1E24),
+            surfaceContainer = Color(0xFF27272F),
+            surfaceContainerHigh = Color(0xFF31313B),
+            onSurface = Color(0xFFF5F5F7),
+            onSurfaceVariant = Color(0xFF9E9EA8),
+            error = Color(0xFFFF8A80)
+        )
+        dark -> darkColorScheme(
             primary = t.darkPrimary,
             onPrimary = t.darkOnPrimary,
             primaryContainer = t.darkContainer,
@@ -133,8 +148,7 @@ fun studyColorScheme(accent: StudyAccent, dark: Boolean): ColorScheme {
             onSurfaceVariant = Color(0xFF8E8E96),
             error = Color(0xFFFF8A80)
         )
-    } else {
-        lightColorScheme(
+        else -> lightColorScheme(
             primary = t.lightPrimary,
             onPrimary = t.lightOnPrimary,
             primaryContainer = t.lightContainer,
@@ -158,13 +172,14 @@ fun M4naTheme(
     themeMode: ThemeMode,
     content: @Composable () -> Unit
 ) {
+    val charcoal = themeMode == ThemeMode.Charcoal
     val dark = when (themeMode) {
         ThemeMode.System -> isSystemInDarkTheme()
         ThemeMode.Light -> false
-        ThemeMode.Dark -> true
+        ThemeMode.Dark, ThemeMode.Charcoal -> true
     }
     MaterialTheme(
-        colorScheme = studyColorScheme(accent, dark),
+        colorScheme = studyColorScheme(accent, dark, charcoal),
         typography = M4naTypography,
         content = content
     )

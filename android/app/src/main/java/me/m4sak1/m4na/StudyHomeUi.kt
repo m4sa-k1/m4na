@@ -122,22 +122,28 @@ fun StudyHomeScreen(
             }
         }
 
-        // Symmetrical Weekly Stacked Bar Chart
+        // Symmetrical Weekly Stacked Bar Chart + Donut inside clean surface container
         item {
-            SymmetricalWeeklyChart(
-                weekBars = weekBars,
-                weekOffset = vm.weekOffset,
-                selectedDate = selectedDate,
-                onSelectDate = { d -> selectedDate = if (selectedDate == d) null else d },
-                onPrevWeek = { vm.shiftWeek(-1) },
-                onNextWeek = { vm.shiftWeek(1) }
-            )
-        }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(26.dp))
+                    .background(cs.surface)
+                    .padding(horizontal = 14.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                SymmetricalWeeklyChart(
+                    weekBars = weekBars,
+                    weekOffset = vm.weekOffset,
+                    selectedDate = selectedDate,
+                    onSelectDate = { d -> selectedDate = if (selectedDate == d) null else d },
+                    onPrevWeek = { vm.shiftWeek(-1) },
+                    onNextWeek = { vm.shiftWeek(1) }
+                )
 
-        // Donut Chart + Subject Legend below weekly chart (only when week has data)
-        if (weekShares.isNotEmpty()) {
-            item {
-                WeeklyDonutBreakdown(shares = weekShares)
+                if (weekShares.isNotEmpty()) {
+                    WeeklyDonutBreakdown(shares = weekShares)
+                }
             }
         }
 
@@ -437,12 +443,12 @@ private fun WeeklyDonutBreakdown(shares: List<SubjectShare>) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(24.dp)
+        horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally)
     ) {
-        Canvas(modifier = Modifier.size(104.dp)) {
-            val stroke = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Butt)
+        Canvas(modifier = Modifier.size(96.dp)) {
+            val stroke = Stroke(width = 15.dp.toPx(), cap = StrokeCap.Butt)
             var startAngle = -90f
             shares.forEach { share ->
                 val sweep = (share.ratio * 360f).coerceAtLeast(2f)
@@ -458,7 +464,6 @@ private fun WeeklyDonutBreakdown(shares: List<SubjectShare>) {
         }
 
         Column(
-            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             shares.forEach { share ->

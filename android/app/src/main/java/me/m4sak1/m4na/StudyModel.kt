@@ -40,7 +40,8 @@ data class StudySession(
 enum class ThemeMode(val id: String, val label: String) {
     System("system", "システム"),
     Light("light", "ライト"),
-    Dark("dark", "ダーク");
+    Dark("dark", "ダーク"),
+    Charcoal("charcoal", "濃い灰色");
 
     companion object {
         fun fromId(id: String?): ThemeMode = entries.firstOrNull { it.id == id } ?: System

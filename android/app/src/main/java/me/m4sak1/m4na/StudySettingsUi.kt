@@ -92,8 +92,7 @@ fun StudySettingsScreen(
 ) {
     val cs = MaterialTheme.colorScheme
     val navEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val slideTween = tween<IntOffset>(durationMillis = 260, easing = navEase)
-    val scaleTween = tween<Float>(durationMillis = 250, easing = navEase)
+    val slideTween = tween<IntOffset>(durationMillis = 240, easing = navEase)
 
     AnimatedContent(
         targetState = vm.settingsPage,
@@ -102,20 +101,18 @@ fun StudySettingsScreen(
             .background(cs.background),
         transitionSpec = {
             val forward = targetState != SettingsPage.Root
-            if (forward) {
-                (slideInHorizontally(slideTween) { (it * 0.16f).toInt() } +
-                    scaleIn(scaleTween, initialScale = 0.97f) +
-                    fadeIn(tween(180))) togetherWith
-                    (slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } +
-                        scaleOut(scaleTween, targetScale = 0.98f) +
-                        fadeOut(tween(120)))
+            val enter = if (forward) {
+                slideInHorizontally(slideTween) { (it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
             } else {
-                (slideInHorizontally(slideTween) { -(it * 0.16f).toInt() } +
-                    scaleIn(scaleTween, initialScale = 0.97f) +
-                    fadeIn(tween(180))) togetherWith
-                    (slideOutHorizontally(slideTween) { (it * 0.18f).toInt() } +
-                        scaleOut(scaleTween, targetScale = 0.97f) +
-                        fadeOut(tween(120)))
+                slideInHorizontally(slideTween) { -(it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
+            }
+            val exit = if (forward) {
+                slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
+            } else {
+                slideOutHorizontally(slideTween) { (it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
+            }
+            (enter togetherWith exit).apply {
+                targetContentZIndex = 1f
             }
         },
         label = "settingsPageTransition"
@@ -422,16 +419,23 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(24.dp)
+                .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Frameless Time Picker Section
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Time Picker Section
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(CircleShape)
-                        .background(cs.surface)
+                        .background(cs.surfaceContainer)
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
@@ -475,10 +479,15 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                 )
             }
 
-            HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
-
-            // Frameless Sets Before Long Break
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Sets Before Long Break
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text("長休憩までのセット数", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     (2..6).forEach { count ->
@@ -487,7 +496,7 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(CircleShape)
-                                .background(if (selected) cs.primary else cs.surface)
+                                .background(if (selected) cs.primary else cs.surfaceContainer)
                                 .clickable { vm.updatePomodoroConfig(cfg.copy(setsBeforeLongBreak = count)) }
                                 .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
@@ -503,10 +512,15 @@ private fun SettingsPomodoroPage(vm: StudyViewModel) {
                 }
             }
 
-            HorizontalDivider(color = cs.onSurface.copy(alpha = 0.07f))
-
-            // Frameless Phase Background Toggle & Selectors
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // Phase Background Toggle & Selectors
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surface)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -737,9 +751,10 @@ private fun SettingsAppearancePage(vm: StudyViewModel) {
                         ) {
                             Text(
                                 text = mode.label,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (selected) cs.onPrimary else cs.onSurface
+                                color = if (selected) cs.onPrimary else cs.onSurface,
+                                maxLines = 1
                             )
                         }
                     }

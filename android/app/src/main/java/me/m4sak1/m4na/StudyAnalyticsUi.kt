@@ -126,7 +126,9 @@ fun StudyAnalyticsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(cs.surface)
+                        .padding(18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text("教科バランス", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
@@ -182,7 +184,9 @@ fun StudyAnalyticsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surface)
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("曜日別の傾向", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
@@ -220,7 +224,9 @@ fun StudyAnalyticsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(cs.surface)
+                    .padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("時間帯別の傾向", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)
@@ -276,7 +282,9 @@ private fun ConcentrationHeatmap(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp),
+            .clip(RoundedCornerShape(24.dp))
+            .background(cs.surface)
+            .padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Text("集中した時間帯の傾向", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant)

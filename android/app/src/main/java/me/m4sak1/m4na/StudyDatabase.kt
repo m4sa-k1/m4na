@@ -153,6 +153,10 @@ class StudyDatabase(context: Context) : SQLiteOpenHelper(context, "m4na_study.db
         writableDatabase.insertWithOnConflict("study_sessions", null, cv, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
+    fun deleteSession(sessionId: String) {
+        writableDatabase.delete("study_sessions", "id = ?", arrayOf(sessionId))
+    }
+
     fun exportBackupJson(prefs: StudyPreferences): String {
         val root = JSONObject()
         root.put("app", "m4na")

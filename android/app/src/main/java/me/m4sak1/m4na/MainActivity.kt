@@ -68,8 +68,9 @@ class MainActivity : ComponentActivity() {
 
 private fun tabDepth(tab: MainTab): Int = when (tab) {
     MainTab.Home -> 0
-    MainTab.Analytics -> 1
-    MainTab.Settings -> 2
+    MainTab.History -> 1
+    MainTab.Analytics -> 2
+    MainTab.Settings -> 3
 }
 
 @Composable
@@ -92,35 +93,33 @@ private fun M4naRoot(vm: StudyViewModel) {
     }
 
     val navEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val slideTween = tween<IntOffset>(durationMillis = 260, easing = navEase)
-    val scaleTween = tween<Float>(durationMillis = 250, easing = navEase)
+    val slideTween = tween<IntOffset>(durationMillis = 240, easing = navEase)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Main 3-tab content with m4mo-compliant transitions
+        // Main 3-tab content: solid background + clean horizontal slide without flicker
         AnimatedContent(
             targetState = vm.currentTab,
             transitionSpec = {
                 val forward = tabDepth(targetState) >= tabDepth(initialState)
-                if (forward) {
-                    (slideInHorizontally(slideTween) { (it * 0.16f).toInt() } +
-                        scaleIn(scaleTween, initialScale = 0.97f) +
-                        fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } +
-                            scaleOut(scaleTween, targetScale = 0.98f) +
-                            fadeOut(tween(120)))
+                val enter = if (forward) {
+                    slideInHorizontally(slideTween) { (it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
                 } else {
-                    (slideInHorizontally(slideTween) { -(it * 0.16f).toInt() } +
-                        scaleIn(scaleTween, initialScale = 0.97f) +
-                        fadeIn(tween(180))) togetherWith
-                        (slideOutHorizontally(slideTween) { (it * 0.18f).toInt() } +
-                            scaleOut(scaleTween, targetScale = 0.97f) +
-                            fadeOut(tween(120)))
+                    slideInHorizontally(slideTween) { -(it * 0.14f).toInt() } + fadeIn(tween(220, easing = navEase))
+                }
+                val exit = if (forward) {
+                    slideOutHorizontally(slideTween) { -(it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
+                } else {
+                    slideOutHorizontally(slideTween) { (it * 0.08f).toInt() } + fadeOut(tween(220, easing = navEase))
+                }
+                (enter togetherWith exit).apply {
+                    targetContentZIndex = 1f
                 }
             },
             label = "mainTabContent"
         ) { tab ->
             when (tab) {
                 MainTab.Home -> StudyHomeScreen(vm = vm)
+                MainTab.History -> StudyHistoryScreen(vm = vm)
                 MainTab.Analytics -> StudyAnalyticsScreen(vm = vm)
                 MainTab.Settings -> StudySettingsScreen(vm = vm)
             }
@@ -146,8 +145,8 @@ private fun M4naRoot(vm: StudyViewModel) {
         // Mode Selection Overlay (Clock Loader 20 / Timer 3 Alt 1)
         AnimatedVisibility(
             visible = vm.pendingSubjectForModeSelect != null && !timer.active,
-            enter = fadeIn(tween(200)) + scaleIn(scaleTween, initialScale = 0.96f),
-            exit = fadeOut(tween(150)) + scaleOut(scaleTween, targetScale = 0.96f)
+            enter = fadeIn(tween(200, easing = navEase)) + scaleIn(tween(220, easing = navEase), initialScale = 0.96f),
+            exit = fadeOut(tween(150, easing = navEase)) + scaleOut(tween(180, easing = navEase), targetScale = 0.96f)
         ) {
             vm.pendingSubjectForModeSelect?.let { subject ->
                 StudyModeSelectorOverlay(

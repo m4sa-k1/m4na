@@ -33,6 +33,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
@@ -64,8 +65,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -205,31 +208,43 @@ fun SubjectEditDialog(
                     color = cs.onSurface
                 )
 
-                // Custom Text Input
+                // Custom Text Input (fixed height & identical lineHeight for placeholder and input)
+                val inputTextStyle = TextStyle(
+                    color = cs.onSurface,
+                    fontSize = 15.sp,
+                    lineHeight = 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = LineSeedJp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = LineHeightStyle(
+                        alignment = LineHeightStyle.Alignment.Center,
+                        trim = LineHeightStyle.Trim.None
+                    )
+                )
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(52.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(cs.surfaceContainerHigh)
-                        .padding(horizontal = 16.dp, vertical = 14.dp)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     if (name.isEmpty()) {
                         Text(
                             text = "例: 英語・数学・資格勉強",
-                            fontSize = 15.sp,
-                            color = cs.onSurfaceVariant.copy(alpha = 0.65f)
+                            style = inputTextStyle.copy(
+                                color = cs.onSurfaceVariant.copy(alpha = 0.65f),
+                                fontWeight = FontWeight.Normal
+                            ),
+                            maxLines = 1
                         )
                     }
                     BasicTextField(
                         value = name,
                         onValueChange = { if (it.length <= 24) name = it },
                         singleLine = true,
-                        textStyle = TextStyle(
-                            color = cs.onSurface,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            fontFamily = LineSeedJp
-                        ),
+                        textStyle = inputTextStyle,
                         cursorBrush = SolidColor(cs.primary),
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -401,15 +416,6 @@ fun InfiniteWheelPicker(
         modifier = modifier.height(itemHeightDp * visibleItems),
         contentAlignment = Alignment.Center
     ) {
-        // Center selection pill
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(itemHeightDp)
-                .clip(RoundedCornerShape(14.dp))
-                .background(cs.primary.copy(alpha = 0.14f))
-        )
-
         LazyColumn(
             state = listState,
             flingBehavior = snapFling,
@@ -421,8 +427,8 @@ fun InfiniteWheelPicker(
                 val distance = abs(index - centerItemIndex)
                 val alpha = when (distance) {
                     0 -> 1f
-                    1 -> 0.42f
-                    else -> 0.18f
+                    1 -> 0.36f
+                    else -> 0.14f
                 }
                 Box(
                     modifier = Modifier
@@ -431,13 +437,28 @@ fun InfiniteWheelPicker(
                         .alpha(alpha),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = String.format("%02d %s", num, unitLabel),
-                        fontSize = if (distance == 0) 20.sp else 16.sp,
-                        fontWeight = if (distance == 0) FontWeight.ExtraBold else FontWeight.Medium,
-                        color = if (distance == 0) cs.primary else cs.onSurface,
-                        textAlign = TextAlign.Center
-                    )
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = String.format("%02d", num),
+                            fontSize = if (distance == 0) 26.sp else 18.sp,
+                            fontWeight = if (distance == 0) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = if (distance == 0) cs.onSurface else cs.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        if (distance == 0) {
+                            Spacer(Modifier.width(3.dp))
+                            Text(
+                                text = unitLabel,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(bottom = 3.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -451,40 +472,55 @@ fun MinuteSecondWheelPicker(
     onSecondsChanged: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val cs = MaterialTheme.colorScheme
     val minutes = (totalSeconds / 60).coerceIn(0, maxMinutes)
     val seconds = (totalSeconds % 60).coerceIn(0, 59)
 
-    Row(
+    Box(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+        contentAlignment = Alignment.Center
     ) {
-        InfiniteWheelPicker(
-            value = minutes,
-            maxValue = maxMinutes,
-            unitLabel = "分",
-            onValueChange = { newMin ->
-                val next = (newMin * 60 + seconds).coerceAtLeast(10)
-                onSecondsChanged(next)
-            },
-            modifier = Modifier.weight(1f)
+        // Single unified selection band across both wheels (no twin AI capsules)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(cs.surfaceContainer)
         )
-        Text(
-            text = ":",
-            fontSize = 22.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        InfiniteWheelPicker(
-            value = seconds,
-            maxValue = 59,
-            unitLabel = "秒",
-            onValueChange = { newSec ->
-                val next = (minutes * 60 + newSec).coerceAtLeast(10)
-                onSecondsChanged(next)
-            },
-            modifier = Modifier.weight(1f)
-        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            InfiniteWheelPicker(
+                value = minutes,
+                maxValue = maxMinutes,
+                unitLabel = "分",
+                onValueChange = { newMin ->
+                    val next = (newMin * 60 + seconds).coerceAtLeast(10)
+                    onSecondsChanged(next)
+                },
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = ":",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = cs.onSurfaceVariant
+            )
+            InfiniteWheelPicker(
+                value = seconds,
+                maxValue = 59,
+                unitLabel = "秒",
+                onValueChange = { newSec ->
+                    val next = (minutes * 60 + newSec).coerceAtLeast(10)
+                    onSecondsChanged(next)
+                },
+                modifier = Modifier.weight(1f)
+            )
+        }
     }
 }
 
@@ -530,6 +566,7 @@ fun StudyBottomBar(
                     val selected = tab == currentTab
                     val icon = when (tab) {
                         MainTab.Home -> Icons.Rounded.Home
+                        MainTab.History -> Icons.Rounded.History
                         MainTab.Analytics -> Icons.Rounded.BarChart
                         MainTab.Settings -> Icons.Rounded.Settings
                     }

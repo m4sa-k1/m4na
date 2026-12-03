@@ -18,6 +18,7 @@ import java.util.UUID
 
 enum class MainTab(val label: String) {
     Home("ホーム"),
+    History("履歴"),
     Analytics("分析"),
     Settings("設定")
 }
@@ -202,6 +203,39 @@ class StudyViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             withContext(Dispatchers.IO) { db.deleteSubject(subjectId) }
             subjects = subjects.filterNot { it.id == subjectId }
+        }
+    }
+
+    // --- Session Manual Add / Edit / Delete ---
+
+    fun upsertSession(
+        existingId: String?,
+        subjectId: String,
+        mode: StudyMode,
+        startedAt: Long,
+        durationSec: Long,
+        pomodoroSets: Int = 0
+    ) {
+        val safeSec = durationSec.coerceAtLeast(1L)
+        val session = StudySession(
+            id = existingId ?: UUID.randomUUID().toString(),
+            subjectId = subjectId,
+            mode = mode,
+            startedAt = startedAt,
+            endedAt = startedAt + safeSec * 1000L,
+            durationSec = safeSec,
+            pomodoroSets = pomodoroSets
+        )
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { db.insertSession(session) }
+            reloadSessions()
+        }
+    }
+
+    fun deleteSession(sessionId: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { db.deleteSession(sessionId) }
+            sessions = sessions.filterNot { it.id == sessionId }
         }
     }
 
